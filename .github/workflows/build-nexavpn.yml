@@ -273,8 +273,16 @@ jobs:
           curl -fsSL -o mlm-source/app/libs/libv2ray.aar https://github.com/2dust/AndroidLibXrayLite/releases/download/v26.7.31/libv2ray.aar
           echo "a6b51b525b72a114c10e34288392439b1897c9ff7ce2f8afd7ffdce9d91e93b3  mlm-source/app/libs/libv2ray.aar" | sha256sum -c -
           curl -fsSL -o mlm-source/app/libs/psiphontunnel-2.0.39.aar https://raw.githubusercontent.com/Psiphon-Labs/psiphon-tunnel-core-binaries/3201ac05bbc1efe95e535a843b089a2298813b7b/android/ca.psiphon.aar
-          # SHA-256 verified against the immutable upstream Psiphon commit.
-          echo "d12e602daecdc87f28b0b8336647c76f750d9894c8d28b201ab2b79d8614f94e  mlm-source/app/libs/psiphontunnel-2.0.39.aar" | sha256sum -c -
+          # Verify the exact Psiphon AAR Git blob pinned by the immutable upstream commit.
+          PSIPHON_EXPECTED_BLOB_SHA="1a67b911f43337672811b7dca21d011b52ebeb9f"
+          PSIPHON_ACTUAL_BLOB_SHA="$(git hash-object mlm-source/app/libs/psiphontunnel-2.0.39.aar)"
+          if [ "$PSIPHON_ACTUAL_BLOB_SHA" != "$PSIPHON_EXPECTED_BLOB_SHA" ]; then
+            echo "::error::Psiphon AAR does not match the pinned upstream Git blob."
+            echo "Expected: $PSIPHON_EXPECTED_BLOB_SHA"
+            echo "Actual:   $PSIPHON_ACTUAL_BLOB_SHA"
+            exit 1
+          fi
+          sha256sum mlm-source/app/libs/psiphontunnel-2.0.39.aar
           curl -fsSL -o mlm-source/app/libs/wsnet.aar https://raw.githubusercontent.com/Windscribe/Android-App/2c585dd5979ba93655853d56d849ed8ad2c964cb/base/src/main/libs/wsnet.aar
           echo "5b0145d526aa10f6b7ec094639bfc8dc2f187d76d1b70915cf4da4802b822f11  mlm-source/app/libs/wsnet.aar" | sha256sum -c -
           bash scripts/nexavpn/repackage-gomobile-aar.sh mlm-source/app/libs/psiphontunnel-2.0.39.aar pg
