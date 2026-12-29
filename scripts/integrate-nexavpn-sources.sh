@@ -472,6 +472,22 @@ PY
 
 # Preserve reproducible integration material and all mandatory notices in the merged source archive.
 mkdir -p "$OUTPUT_DIR/scripts/nexavpn" "$OUTPUT_DIR/legal"
+
+# The pinned MLM base deleted scripts/, while app/build.gradle still requires this worker builder.
+# Restore the exact file from the pinned parent commit and verify its Git blob hash before Gradle.
+WORKER_BUILDER="$OUTPUT_DIR/scripts/build-studio-worker.js"
+curl -fsSL --retry 5 --retry-all-errors --retry-delay 3 \
+  "https://raw.githubusercontent.com/mlmvpn/mlmvpn_android/33979d4df12e43085fb1b13457e8b98291dab6a2/scripts/build-studio-worker.js" -o "$WORKER_BUILDER"
+EXPECTED_WORKER_BUILDER_BLOB="d8561d9ea88187be4efcbb589bd15d45a84febb0"
+ACTUAL_WORKER_BUILDER_BLOB="$(git hash-object "$WORKER_BUILDER")"
+if [[ "$ACTUAL_WORKER_BUILDER_BLOB" != "$EXPECTED_WORKER_BUILDER_BLOB" ]]; then
+  echo "Pinned MLM worker builder hash mismatch." >&2
+  echo "Expected: $EXPECTED_WORKER_BUILDER_BLOB" >&2
+  echo "Actual:   $ACTUAL_WORKER_BUILDER_BLOB" >&2
+  exit 22
+fi
+echo "Restored pinned MLM worker builder ($ACTUAL_WORKER_BUILDER_BLOB)"
+
 cp "$SCRIPT_DIR/integrate-nexavpn-sources.sh" "$OUTPUT_DIR/scripts/"
 [[ ! -f "$REPO_ROOT/scripts/nexavpn/repackage-psiphon-aar.py" ]] || cp "$REPO_ROOT/scripts/nexavpn/repackage-psiphon-aar.py" "$OUTPUT_DIR/scripts/nexavpn/"
 [[ ! -f "$REPO_ROOT/scripts/nexavpn/repackage-gomobile-aar.sh" ]] || cp "$REPO_ROOT/scripts/nexavpn/repackage-gomobile-aar.sh" "$OUTPUT_DIR/scripts/nexavpn/"
