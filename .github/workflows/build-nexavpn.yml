@@ -157,7 +157,7 @@ jobs:
         run: |
           mkdir -p ../lantern-out/jniLibs ../lantern-out/assets/licenses
           for abi in arm64-v8a armeabi-v7a; do
-            install -m 755 "lantern-out/$abi/liblantern.so" "../lantern-out/jniLibs/$abi/liblantern.so"
+            install -D -m 755 "lantern-out/$abi/liblantern.so" "../lantern-out/jniLibs/$abi/liblantern.so"
           done
           cp lantern-out/LICENSE-GPL-3.0.txt lantern-out/LANTERN-SOURCE.txt ../lantern-out/assets/licenses/
       - uses: actions/upload-artifact@v4
