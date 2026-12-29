@@ -157,6 +157,16 @@ if application is None:
 ET.ElementTree(out).write(dst,encoding='utf-8',xml_declaration=True)
 PY
 
+cat > "$MODULE/src/main/java/io/github/m4hdisa/bridge/NexaVpnBridgeHooks.kt" <<'KOTLIN'
+package io.github.m4hdisa.bridge
+
+/** Cross-module VPN lifecycle hooks; the Bridge library never depends on the MLM app module. */
+object NexaVpnBridgeHooks {
+    @Volatile var stopMlmTunnels: (() -> Unit)? = null
+    @Volatile var isMlmTunnelUp: (() -> Boolean)? = null
+}
+KOTLIN
+
 cat > "$MODULE/src/main/java/io/github/m4hdisa/bridge/NexaVpnBridgeBootstrap.kt" <<'KOTLIN'
 package io.github.m4hdisa.bridge
 
@@ -196,10 +206,26 @@ cat > "$MODULE/src/main/res/values/nexavpn_merge.xml" <<'XML'
 </resources>
 XML
 
+# Resolve the two upstream FileProvider declarations to NexaVPN's single provider authority.
+python3 - "$OUTPUT_DIR/app/src/main/AndroidManifest.xml" <<'PY'
+import sys, xml.etree.ElementTree as ET
+p=sys.argv[1]
+A='{http://schemas.android.com/apk/res/android}'
+T='{http://schemas.android.com/tools}'
+tree=ET.parse(p)
+for provider in tree.getroot().iter('provider'):
+    if provider.get(A+'name','').endswith('FileProvider'):
+        provider.set(T+'replace','android:authorities')
+        for meta in provider.findall('meta-data'):
+            if meta.get(A+'name') == 'android.support.FILE_PROVIDER_PATHS':
+                meta.set(T+'replace','android:resource')
+tree.write(p,encoding='utf-8',xml_declaration=True)
+PY
+
 # Main app branding and module inclusion; keep upstream Kotlin package namespaces intact.
-python3 - "$OUTPUT_DIR/app/build.gradle" "$OUTPUT_DIR/settings.gradle" "$OUTPUT_DIR/app/src/main/java/com/mlmvpn/scanner/data/VpnSwitch.kt" "$OUTPUT_DIR/app/src/main/java/com/mlmvpn/scanner/utils/SafeStart.kt" "$MODULE/src/main/java/io/github/m4hdisa/bridge/BridgeVpnService.kt" "$MODULE/src/main/java/io/github/m4hdisa/bridge/MainActivity.kt" "$MODULE/src/main/java/io/github/m4hdisa/bridge/ui/OtherScreens.kt" "$OUTPUT_DIR/app/src/main/java/com/mlmvpn/scanner/MainActivity.kt" <<'PY'
+python3 - "$OUTPUT_DIR/app/build.gradle" "$OUTPUT_DIR/settings.gradle" "$OUTPUT_DIR/app/src/main/java/com/mlmvpn/scanner/data/VpnSwitch.kt" "$OUTPUT_DIR/app/src/main/java/com/mlmvpn/scanner/utils/SafeStart.kt" "$MODULE/src/main/java/io/github/m4hdisa/bridge/BridgeVpnService.kt" "$MODULE/src/main/java/io/github/m4hdisa/bridge/MainActivity.kt" "$MODULE/src/main/java/io/github/m4hdisa/bridge/ui/OtherScreens.kt" "$OUTPUT_DIR/app/src/main/java/com/mlmvpn/scanner/MainActivity.kt" "$OUTPUT_DIR/app/src/main/java/com/mlmvpn/scanner/MlmApp.kt" <<'PY'
 import pathlib, re, sys
-app_gradle, settings, vpn_switch, safe_start, bridge_service, bridge_activity, bridge_screens, mlm_main = map(pathlib.Path, sys.argv[1:])
+app_gradle, settings, vpn_switch, safe_start, bridge_service, bridge_activity, bridge_screens, mlm_main, mlm_app = map(pathlib.Path, sys.argv[1:])
 
 s=app_gradle.read_text()
 s=s.replace('applicationId "com.mlmvpn.scanner"','applicationId "app.nexavpn.mobile"')
@@ -242,6 +268,19 @@ s=s.replace('''    fun stopAll(context: Context) {
 if 'fun stopMlmOnly(' not in s or 'fun isMlmUp(' not in s:
     raise SystemExit('VpnSwitch lifecycle integration did not apply')
 vpn_switch.write_text(s)
+
+# Register app-owned callbacks in the primary process; the library module has no reverse dependency.
+s=mlm_app.read_text()
+needle='''        val mainProcess = currentProcess == packageName
+'''
+repl=needle+'''        if (mainProcess) {
+            io.github.m4hdisa.bridge.NexaVpnBridgeHooks.stopMlmTunnels = { com.mlmvpn.scanner.data.VpnSwitch.stopMlmOnly(this) }
+            io.github.m4hdisa.bridge.NexaVpnBridgeHooks.isMlmTunnelUp = { com.mlmvpn.scanner.data.VpnSwitch.isMlmUp(this) }
+        }
+'''
+if needle not in s: raise SystemExit('MlmApp main-process hook point not found')
+s=s.replace(needle,repl,1)
+mlm_app.write_text(s)
 
 # Any ordinary MLM VpnService start asks Bridge to release its tunnel before the new service starts.
 s=safe_start.read_text()
@@ -327,7 +366,7 @@ s=s.replace('''class BridgeVpnService : VpnService(), PlatformInterface, Command
 s=s.replace('''        KeepUp.ended(this)
         stopping = false
         recovery = WarpRecovery()
-        VpnState.set(VpnState.Status.Starting)''','''        com.mlmvpn.scanner.data.VpnSwitch.stopMlmOnly(this)
+        VpnState.set(VpnState.Status.Starting)''','''        NexaVpnBridgeHooks.stopMlmTunnels?.invoke()
         KeepUp.ended(this)
         stopping = false
         recovery = WarpRecovery()
@@ -335,8 +374,8 @@ s=s.replace('''        KeepUp.ended(this)
 s=s.replace('''        Thread { startVpn(again = keepLogs) }.start()
         return START_STICKY''','''        Thread {
             val deadline = SystemClock.elapsedRealtime() + 10_000L
-            while (com.mlmvpn.scanner.data.VpnSwitch.isMlmUp(this) && SystemClock.elapsedRealtime() < deadline) Thread.sleep(100)
-            if (com.mlmvpn.scanner.data.VpnSwitch.isMlmUp(this)) {
+            while ((NexaVpnBridgeHooks.isMlmTunnelUp?.invoke() == true) && SystemClock.elapsedRealtime() < deadline) Thread.sleep(100)
+            if ((NexaVpnBridgeHooks.isMlmTunnelUp?.invoke() == true)) {
                 Log.e(TAG, "Refusing Bridge TUN start: an MLM tunnel is still active")
                 VpnState.set(VpnState.Status.Stopped)
                 stopSelf()
@@ -347,11 +386,11 @@ s=s.replace('''        Thread { startVpn(again = keepLogs) }.start()
         return START_STICKY''',1)
 # Recovery after Android kills the process follows the same arbiter.
 s=s.replace('''        Thread { startVpn(again = true) }.start()
-        return START_STICKY''','''        com.mlmvpn.scanner.data.VpnSwitch.stopMlmOnly(this)
+        return START_STICKY''','''        NexaVpnBridgeHooks.stopMlmTunnels?.invoke()
         Thread {
             val deadline = SystemClock.elapsedRealtime() + 10_000L
-            while (com.mlmvpn.scanner.data.VpnSwitch.isMlmUp(this) && SystemClock.elapsedRealtime() < deadline) Thread.sleep(100)
-            if (com.mlmvpn.scanner.data.VpnSwitch.isMlmUp(this)) {
+            while ((NexaVpnBridgeHooks.isMlmTunnelUp?.invoke() == true) && SystemClock.elapsedRealtime() < deadline) Thread.sleep(100)
+            if ((NexaVpnBridgeHooks.isMlmTunnelUp?.invoke() == true)) {
                 VpnState.set(VpnState.Status.Stopped)
                 stopSelf()
                 return@Thread
