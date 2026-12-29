@@ -57,10 +57,10 @@ def remove_between(rel: str, start: str, end: str, label: str) -> None:
     write(rel, data[:i] + data[j:])
 
 
-def remove_regex(rel: str, pattern: str, label: str) -> None:
+def remove_regex(rel: str, pattern: str, label: str, required: bool = True) -> None:
     data = read(rel)
     updated, count = re.subn(pattern, "\n", data, count=1)
-    if count != 1:
+    if count > 1 or (count != 1 and required):
         raise SystemExit(f"{label}: expected exactly one match in {rel}, found {count}")
     write(rel, updated)
 
@@ -387,6 +387,7 @@ remove_regex(
     "app/src/main/AndroidManifest.xml",
     r"(?ms)^        <activity\s*\n\s*android:name=\"\.ui\.GerehImportActivity\".*?/>\n",
     "Messenger import activity manifest entry",
+    required=False,
 )
 remove_regex(
     "app/src/main/AndroidManifest.xml",
