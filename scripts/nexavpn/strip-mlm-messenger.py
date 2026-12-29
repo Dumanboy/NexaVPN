@@ -385,14 +385,15 @@ write(rel, data)
 # J. Remove Messenger-only manifest components and resources.
 remove_regex(
     "app/src/main/AndroidManifest.xml",
-    r"(?ms)^        <activity\s*\n\s*android:name=\"\.ui\.GerehImportActivity\".*?/>\n",
+    r"(?s)<activity\b(?=[^>]*android:name=\"\.ui\.GerehImportActivity\")[^>]*/>",
     "Messenger import activity manifest entry",
     required=False,
 )
 remove_regex(
     "app/src/main/AndroidManifest.xml",
-    r"(?ms)^[ \t]*<receiver\b(?=[^>]*android:name=\"\.widget\.GerehWidget\")[^>]*>.*?^[ \t]*</receiver>[ \t]*\n?",
+    r"(?s)<receiver\b(?=[^>]*android:name=\"\.widget\.GerehWidget\")[^>]*>.*?</receiver>",
     "Messenger widget manifest entry",
+    required=False,
 )
 for path in (APP / "src/main/res").glob("values*/strings.xml"):
     text = path.read_text(encoding="utf-8")
