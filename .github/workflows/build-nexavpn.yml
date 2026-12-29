@@ -183,9 +183,9 @@ jobs:
           ref: fa64b25dd61237a3f6738f1494deb20cf756eee7
           path: mlm-source
           lfs: true
-      # The pinned MLM public snapshot omits mlm-chat/core, although the JNI
-      # manifest depends on it. This exact companion commit carries the matching
-      # Rust crate; its JNI and Android wrapper files match the MLM pin byte-for-byte.
+      # The pinned MLM public snapshot omits mlm-chat/core and the Telegram/Media3
+      # chat source tree, although its JNI manifest and settings.gradle reference them.
+      # This exact companion commit supplies those missing paths from a fixed source pin.
       - uses: actions/checkout@v5
         with:
           repository: Vauth/mlmvpn_free
@@ -241,6 +241,23 @@ jobs:
             mlm-source/mlm-chat/core/target
           key: ${{ runner.os }}-nexavpn-cargo-${{ hashFiles('mlm-source/mlm-chat/android/jni/Cargo.lock') }}
           restore-keys: ${{ runner.os }}-nexavpn-cargo-
+      - name: Restore omitted MLM Telegram and Media3 project tree
+        run: |
+          # settings.gradle references these paths, but the public MLM snapshot omits chat/ entirely.
+          test -s mlmchat-core-source/chat/TMessagesProj/build.gradle
+          test -s mlmchat-core-source/chat/TMessagesProj_Modules/media/core_settings.gradle
+          test -s mlmchat-core-source/chat/build-logic/settings.gradle.kts
+          test -s mlmchat-core-source/chat/TMessagesProj/lib/jlatexmath/jlatexmath/build.gradle
+          mkdir -p mlm-source/chat
+          cp -a mlmchat-core-source/chat/. mlm-source/chat/
+          for required in \
+            chat/build-logic/settings.gradle.kts \
+            chat/TMessagesProj/build.gradle \
+            chat/TMessagesProj/lib/jlatexmath/jlatexmath/build.gradle \
+            chat/TMessagesProj_Modules/media/core_settings.gradle; do
+            test -s "mlm-source/$required" || { echo "Missing restored MLM CHAT file: $required"; exit 1; }
+          done
+          echo "Restored the complete pinned MLM Telegram/Media3 chat tree"
       - name: Restore missing pinned MLM CHAT Rust core source
         run: |
           test -s mlmchat-core-source/mlm-chat/core/Cargo.toml
