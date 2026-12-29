@@ -488,6 +488,20 @@ if [[ "$ACTUAL_WORKER_BUILDER_BLOB" != "$EXPECTED_WORKER_BUILDER_BLOB" ]]; then
 fi
 echo "Restored pinned MLM worker builder ($ACTUAL_WORKER_BUILDER_BLOB)"
 
+# The same pinned worker check also executes this real-SQLite regression suite during preBuild.
+WORKER_TEST="$OUTPUT_DIR/scripts/test-studio-worker.mjs"
+curl -fsSL --retry 5 --retry-all-errors --retry-delay 3 \
+  "https://raw.githubusercontent.com/mlmvpn/mlmvpn_android/33979d4df12e43085fb1b13457e8b98291dab6a2/scripts/test-studio-worker.mjs" -o "$WORKER_TEST"
+EXPECTED_WORKER_TEST_BLOB="7398f87bbda8edec4bbb279b52208e0d2e8116cd"
+ACTUAL_WORKER_TEST_BLOB="$(git hash-object "$WORKER_TEST")"
+if [[ "$ACTUAL_WORKER_TEST_BLOB" != "$EXPECTED_WORKER_TEST_BLOB" ]]; then
+  echo "Pinned MLM worker test hash mismatch." >&2
+  echo "Expected: $EXPECTED_WORKER_TEST_BLOB" >&2
+  echo "Actual:   $ACTUAL_WORKER_TEST_BLOB" >&2
+  exit 23
+fi
+echo "Restored pinned MLM worker test ($ACTUAL_WORKER_TEST_BLOB)"
+
 cp "$SCRIPT_DIR/integrate-nexavpn-sources.sh" "$OUTPUT_DIR/scripts/"
 [[ ! -f "$REPO_ROOT/scripts/nexavpn/repackage-psiphon-aar.py" ]] || cp "$REPO_ROOT/scripts/nexavpn/repackage-psiphon-aar.py" "$OUTPUT_DIR/scripts/nexavpn/"
 [[ ! -f "$REPO_ROOT/scripts/nexavpn/repackage-gomobile-aar.sh" ]] || cp "$REPO_ROOT/scripts/nexavpn/repackage-gomobile-aar.sh" "$OUTPUT_DIR/scripts/nexavpn/"
