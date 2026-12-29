@@ -1,35 +1,36 @@
-# NexaVPN — Android integration starter
+# NexaVPN — combined Android VPN
 
-> **Status:** integration scaffold only. This ZIP is not the complete merged application and does not contain a release APK.
+NexaVPN is being assembled from two pinned Android source projects into **one Android application and one universal APK**:
 
-The intended product combines the Android codebase of `mlmvpn/mlmvpn_android` with selected features from the Android companion repository `m4hdisa/Bridge-Android`. `m4hdisa/Bridge-app` is the desktop companion; its own README points Android users to the separate Bridge-Android repository.
+- MLM VPN Android: https://github.com/mlmvpn/mlmvpn_android
+- Bridge Android: https://github.com/m4hdisa/Bridge-Android
 
-Proposed product identity:
-- Name: **NexaVPN**
-- Application ID proposal: `app.nexavpn.android`
-- New icon and visual identity; it is not an official release of either upstream project.
+**Based on Bridge by m4hdisa: https://github.com/m4hdisa/Bridge-Android**
 
-## Upstream sources
+The MLM VPN app is the base package. Bridge is included as an in-app **Bridge Mode** destination. The integration uses a VPN handoff coordinator so both engines do not intentionally hold Android's VPN/TUN slot at the same time. Android's standard user VPN-consent dialog remains required.
 
-- MLM Android base: `mlmvpn/mlmvpn_android`, pinned to `fa64b25dd61237a3f6738f1494deb20cf756eee7` (Gradle versionName observed: `1.2.45`).
-- Bridge Android implementation: `m4hdisa/Bridge-Android`, tag `v0.7.0`, commit `ff5f763169dd8e40029d47a37e4661fd29d884f4`.
-- Bridge desktop companion: `m4hdisa/Bridge-app` (reference only; not an Android app module).
+## Build
 
-## What is included
+The full build is automated by `.github/workflows/build-nexavpn.yml` on pushes to `integration/**` branches or by manual workflow dispatch. The workflow pins both upstream commits, obtains and hash-checks the native components needed by the two projects, runs unit tests, builds a universal release APK, verifies its APK signature, and publishes the APK plus the combined source archive as a GitHub Release.
 
-- A feature overlap matrix and a safe integration design.
-- Pinned source references.
-- A bootstrap script that checks out both Android source repositories.
-- A small Kotlin contract defining how future engine adapters should be registered without introducing a second VPN service.
-
-The full upstream source trees are intentionally not embedded in this starter ZIP. The current GitHub connection exposed read-only access to the upstream repositories; it did not provide permission to create/push a new repository. The large MLM source also uses Git LFS for native libraries and data assets.
-
-## Bootstrap
-
-Requirements: Git, Git LFS, JDK 17, Android SDK, and sufficient disk space.
+To reproduce the integration locally after obtaining the pinned source trees and staged binaries:
 
 ```bash
-bash scripts/bootstrap-sources.sh
+bash scripts/nexavpn/repackage-gomobile-aar.sh path/to/libbox.aar bg
+bash scripts/nexavpn/repackage-gomobile-aar.sh path/to/psiphontunnel.aar pg
+bash scripts/integrate-nexavpn-sources.sh path/to/mlmvpn_android path/to/Bridge-Android build/NexaVPN
 ```
 
-See `architecture/` and `legal/` before copying or distributing any upstream source.
+Then use the Android SDK/NDK and Java toolchain documented in the workflow to run the Gradle tests and assemble the release build.
+
+## Important provenance note
+
+The pinned MLM VPN source repository does not contain every prebuilt native engine binary required by its existing Android app. The workflow currently restores a legacy MLM 1.2.45 native bundle from an external mirror and accepts it only when two fixed SHA-256 values match. The mirror's APK signing identity is not independently verified. Therefore the source and build procedure are documented, but this is **not yet a fully source-reproducible build**. See `NEXAVPN-MODIFICATIONS.md` in the generated source archive for details.
+
+## Ownership and security
+
+The NexaVPN repository owner controls the source, GitHub Actions workflow, release publication and signing configuration. Runtime VPN activation still requires Android's explicit VPN permission. No embedded master password, private signing key, hidden privilege escalation, or bypass of Android's consent screen is part of the app.
+
+## Licences and attribution
+
+The combined work is GPL-derived. Keep the upstream GPL notices and Bridge's additional attribution terms. The final source archive includes both upstream source trees and their licence notices. See `legal/NOTICE.md`.

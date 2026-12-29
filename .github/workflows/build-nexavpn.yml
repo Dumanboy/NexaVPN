@@ -1,0 +1,367 @@
+name: Build NexaVPN full-source Android APK
+
+on:
+  push:
+    branches: ['integration/**']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nexavpn-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  MLM_COMMIT: fa64b25dd61237a3f6738f1494deb20cf756eee7
+  BRIDGE_COMMIT: ff5f763169dd8e40029d47a37e4661fd29d884f4
+  SING_BOX_VERSION: 1.14.4
+  RADIANCE_COMMIT: 2a209d3
+
+jobs:
+  libbox:
+    name: Build and isolate Bridge sing-box library
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
+        with:
+          repository: SagerNet/sing-box
+          ref: v1.14.4
+          path: sing-box
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.26.10'
+          cache: false
+      - uses: nttld/setup-ndk@v1
+        id: ndk
+        with:
+          ndk-version: r28
+      - name: Build the libbox AAR from the pinned sing-box source
+        working-directory: sing-box
+        env:
+          ANDROID_NDK_HOME: ${{ steps.ndk.outputs.ndk-path }}
+        run: |
+          make lib_install
+          export PATH="$PATH:$(go env GOPATH)/bin"
+          gomobile bind -v -o libbox.aar \
+            -target android/arm64,android/arm,android/amd64 -androidapi 24 \
+            -javapkg=io.nekohasekai -libname=box -trimpath -buildvcs=false \
+            -ldflags "-X github.com/sagernet/sing-box/constant.Version=$SING_BOX_VERSION -X runtime.godebugDefault=multipathtcp=0,tlssha1=1 -checklinkname=0 -s -w -buildid=" \
+            -tags with_gvisor,with_quic,with_wireguard,with_utls,with_clash_api,badlinkname,tfogo_checklinkname0 \
+            ./experimental/libbox
+          test -s libbox.aar
+      - name: Isolate libbox's Go runtime from Xray's go.Seq and libgojni
+        run: |
+          mkdir -p scripts/nexavpn
+          bash scripts/nexavpn/repackage-gomobile-aar.sh sing-box/libbox.aar bg
+          mv sing-box/libbox-bg.aar dist-libbox-bg.aar
+          test -s dist-libbox-bg.aar
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nexavpn-libbox-bg
+          path: dist-libbox-bg.aar
+          if-no-files-found: error
+          retention-days: 7
+
+  bridge-native:
+    name: Build Bridge native engines and assets
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          repository: m4hdisa/Bridge-Android
+          ref: ff5f763169dd8e40029d47a37e4661fd29d884f4
+          path: bridge-source
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.26.10'
+          cache: false
+      - uses: nttld/setup-ndk@v1
+        id: ndk
+        with:
+          ndk-version: r28
+      - name: Build pinned Xray, WARP/Psiphon, Firefox, Tor and free-way binaries
+        working-directory: bridge-source
+        env:
+          ANDROID_NDK_HOME: ${{ steps.ndk.outputs.ndk-path }}
+        run: |
+          bash .github/get-xray.sh
+          bash .github/get-aether.sh
+          bash .github/get-fox.sh
+          bash .github/get-free.sh
+          mkdir -p app/src/main/assets/rules app/build/rules
+          for name in geoip-ir.srs geosite-ir.srs; do
+            curl -fsSL -o "app/src/main/assets/rules/$name" "https://raw.githubusercontent.com/Chocolate4U/Iran-sing-box-rules/rule-set/$name"
+            cp "app/src/main/assets/rules/$name" app/build/rules/
+          done
+          for name in geosite-category-ru geosite-cn; do
+            curl -fsSL -o "app/src/main/assets/rules/$name.srs" "https://raw.githubusercontent.com/SagerNet/sing-geosite/rule-set/$name.srs"
+          done
+          for name in geoip-ru geoip-cn; do
+            curl -fsSL -o "app/src/main/assets/rules/$name.srs" "https://raw.githubusercontent.com/SagerNet/sing-geoip/rule-set/$name.srs"
+          done
+          cp app/src/main/assets/rules/*.srs app/build/rules/
+      - name: Stage native libraries and runtime assets
+        working-directory: bridge-source
+        run: |
+          mkdir -p ../bridge-native-out/jniLibs ../bridge-native-out/assets
+          cp -a app/src/main/jniLibs/. ../bridge-native-out/jniLibs/
+          cp -a app/src/main/assets/. ../bridge-native-out/assets/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nexavpn-bridge-native
+          path: bridge-native-out
+          if-no-files-found: error
+          retention-days: 7
+
+  lantern:
+    name: Build Bridge Lantern client core
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          repository: m4hdisa/Bridge-Android
+          ref: ff5f763169dd8e40029d47a37e4661fd29d884f4
+          path: bridge-source
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.26.12'
+          cache: false
+      - uses: nttld/setup-ndk@v1
+        id: ndk
+        with:
+          ndk-version: r28
+      - name: Build Lantern for arm64 and armeabi-v7a
+        working-directory: bridge-source
+        env:
+          ANDROID_NDK_HOME: ${{ steps.ndk.outputs.ndk-path }}
+          RADIANCE_COMMIT: ${{ env.RADIANCE_COMMIT }}
+        run: bash .github/get-lantern.sh
+      - name: Stage Lantern binaries and licence notices
+        working-directory: bridge-source
+        run: |
+          mkdir -p ../lantern-out/jniLibs ../lantern-out/assets/licenses
+          for abi in arm64-v8a armeabi-v7a; do
+            install -m 755 "lantern-out/$abi/liblantern.so" "../lantern-out/jniLibs/$abi/liblantern.so"
+          done
+          cp lantern-out/LICENSE-GPL-3.0.txt lantern-out/LANTERN-SOURCE.txt ../lantern-out/assets/licenses/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nexavpn-lantern-native
+          path: lantern-out
+          if-no-files-found: error
+          retention-days: 7
+
+  android:
+    name: Integrate both source trees, test and build one APK
+    runs-on: ubuntu-latest
+    needs: [libbox, bridge-native, lantern]
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
+        with:
+          repository: mlmvpn/mlmvpn_android
+          ref: fa64b25dd61237a3f6738f1494deb20cf756eee7
+          path: mlm-source
+          lfs: true
+      - uses: actions/checkout@v5
+        with:
+          repository: m4hdisa/Bridge-Android
+          ref: ff5f763169dd8e40029d47a37e4661fd29d884f4
+          path: bridge-source
+      - uses: actions/download-artifact@v4
+        with:
+          name: nexavpn-libbox-bg
+          path: bridge-source/app/libs
+      - uses: actions/download-artifact@v4
+        with:
+          name: nexavpn-bridge-native
+          path: bridge-native-out
+      - uses: actions/download-artifact@v4
+        with:
+          name: nexavpn-lantern-native
+          path: lantern-native-out
+      - name: Restore Bridge native assets and isolated libbox AAR
+        run: |
+          mkdir -p bridge-source/app/src/main/jniLibs bridge-source/app/src/main/assets
+          cp -a bridge-native-out/jniLibs/. bridge-source/app/src/main/jniLibs/
+          cp -a bridge-native-out/assets/. bridge-source/app/src/main/assets/
+          cp -a lantern-native-out/jniLibs/. bridge-source/app/src/main/jniLibs/
+          cp -a lantern-native-out/assets/. bridge-source/app/src/main/assets/
+          test -s bridge-source/app/libs/dist-libbox-bg.aar
+          mv bridge-source/app/libs/dist-libbox-bg.aar bridge-source/app/libs/libbox-bg.aar
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+      - name: Install Android SDK and NDK
+        run: |
+          yes | sdkmanager --licenses >/dev/null
+          sdkmanager "platforms;android-36" "build-tools;35.0.0" "build-tools;36.0.0" "platform-tools" "ndk;27.2.12479018"
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,armv7-linux-androideabi
+      - name: Install cargo-ndk
+        run: command -v cargo-ndk >/dev/null || cargo install cargo-ndk
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            mlm-source/mlm-chat/core/target
+          key: ${{ runner.os }}-nexavpn-cargo-${{ hashFiles('mlm-source/mlm-chat/android/jni/Cargo.lock') }}
+          restore-keys: ${{ runner.os }}-nexavpn-cargo-
+      - name: Build MLM Chat's native Rust core
+        working-directory: mlm-source
+        run: |
+          export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/27.2.12479018"
+          bash mlm-chat/android/scripts/build-native.sh
+      - name: Fetch and hash-check the required MLM Android AARs
+        run: |
+          mkdir -p mlm-source/app/libs scripts/nexavpn
+          curl -fsSL -o mlm-source/app/libs/libv2ray.aar https://github.com/2dust/AndroidLibXrayLite/releases/download/v26.7.31/libv2ray.aar
+          echo "a6b51b525b72a114c10e34288392439b1897c9ff7ce2f8afd7ffdce9d91e93b3  mlm-source/app/libs/libv2ray.aar" | sha256sum -c -
+          curl -fsSL -o mlm-source/app/libs/psiphontunnel-2.0.39.aar https://raw.githubusercontent.com/Psiphon-Labs/psiphon-tunnel-core-binaries/3201ac05bbc1efe95e535a843b089a2298813b7b/android/ca.psiphon.aar
+          echo "11f9f7bc99c0c06d6f4d43cdb794e6d8d4a152f2c51c7d9322379036cbf8aef9  mlm-source/app/libs/psiphontunnel-2.0.39.aar" | sha256sum -c -
+          curl -fsSL -o mlm-source/app/libs/wsnet.aar https://raw.githubusercontent.com/Windscribe/Android-App/2c585dd5979ba93655853d56d849ed8ad2c964cb/base/src/main/libs/wsnet.aar
+          echo "5b0145d526aa10f6b7ec094639bfc8dc2f187d76d1b70915cf4da4802b822f11  mlm-source/app/libs/wsnet.aar" | sha256sum -c -
+          bash scripts/nexavpn/repackage-gomobile-aar.sh mlm-source/app/libs/psiphontunnel-2.0.39.aar pg
+          rm -f mlm-source/app/libs/psiphontunnel-2.0.39.aar
+      - name: Fetch pinned legacy MLM native runtime bundle
+        run: |
+          # This legacy bundle is a binary fallback because the pinned MLM source tree omits these native files.
+          # Only the two exact inspected APK hashes are accepted; no changed mirror binary is trusted.
+          UA="Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Mobile Safari/537.36"
+          TMP="$RUNNER_TEMP/mlm-native"
+          mkdir -p "$TMP" mlm-source/app/src/main/jniLibs/arm64-v8a mlm-source/app/src/main/jniLibs/armeabi-v7a mlm-source/chat/TMessagesProj/src/main/jniLibs/arm64-v8a mlm-source/chat/TMessagesProj/src/main/jniLibs/armeabi-v7a
+          ARM64_URL=$(curl -fsSL -A "$UA" https://appteka.store/app/820r334869 | grep -oP 'download/334869/com\.mlmvpn\.scanner_1\.2\.45_2000081\.apk\?e=\d+\\u0026s=[A-Za-z0-9_-]+' | head -1 | sed 's/\\u0026/\&/g' | sed 's|^|https://appteka.store/|')
+          test -n "$ARM64_URL"
+          curl -fsSL -A "$UA" -e https://appteka.store/app/820r334869 -o "$TMP/mlmvpn-1.2.45-arm64.apk" "$ARM64_URL"
+          echo "fc16c090032f949d3484e71e633cb26be66b4b57e481a08d430870dbd8c97a2a  $TMP/mlmvpn-1.2.45-arm64.apk" | sha256sum -c -
+          ARM32_URL=$(curl -fsSL -A "$UA" https://appteka.store/app/c0cr334862 | grep -oP 'download/334862/com\.mlmvpn\.scanner_1\.2\.45_1000081\.apk\?e=\d+\\u0026s=[A-Za-z0-9_-]+' | head -1 | sed 's/\\u0026/\&/g' | sed 's|^|https://appteka.store/|')
+          test -n "$ARM32_URL"
+          curl -fsSL -A "$UA" -e https://appteka.store/app/c0cr334862 -o "$TMP/mlmvpn-1.2.45-armeabi.apk" "$ARM32_URL"
+          echo "498db4cb643ce2da6bf9f6098e04ac262d255ef88c910b3a9917e91038961ea7  $TMP/mlmvpn-1.2.45-armeabi.apk" | sha256sum -c -
+          unzip -o -q "$TMP/mlmvpn-1.2.45-arm64.apk" 'lib/arm64-v8a/*.so' -x 'lib/arm64-v8a/libmlmchat.so' -d "$TMP/x64"
+          unzip -o -q "$TMP/mlmvpn-1.2.45-armeabi.apk" 'lib/armeabi-v7a/*.so' -x 'lib/armeabi-v7a/libmlmchat.so' -d "$TMP/x32"
+          mv "$TMP/x64/lib/arm64-v8a/libtmessages.49.so" mlm-source/chat/TMessagesProj/src/main/jniLibs/arm64-v8a/
+          mv "$TMP/x64/lib/arm64-v8a/"*.so mlm-source/app/src/main/jniLibs/arm64-v8a/
+          mv "$TMP/x32/lib/armeabi-v7a/libtmessages.49.so" mlm-source/chat/TMessagesProj/src/main/jniLibs/armeabi-v7a/
+          mv "$TMP/x32/lib/armeabi-v7a/"*.so mlm-source/app/src/main/jniLibs/armeabi-v7a/
+          # AARs provide their own JNI payloads. Remove same-name copies from the APK bundle
+          # before Gradle merges jniLibs, otherwise duplicate libgojni.so and similar entries fail.
+          for aar in mlm-source/app/libs/*.aar; do
+            [ -f "$aar" ] || continue
+            while IFS= read -r entry; do
+              case "$entry" in jni/*/*.so) ;; *) continue ;; esac
+              abi="$(printf '%s' "$entry" | cut -d/ -f2)"
+              name="$(basename "$entry")"
+              rm -f "mlm-source/app/src/main/jniLibs/$abi/$name"
+            done < <(unzip -Z1 "$aar")
+          done
+          rm -f "$TMP/mlmvpn-1.2.45-arm64.apk" "$TMP/mlmvpn-1.2.45-armeabi.apk"
+      - name: Prepare Gradle 8.13 on Linux
+        run: |
+          curl -fsSL -o mlm-source/gradlew https://raw.githubusercontent.com/gradle/gradle/v8.13.0/gradlew
+          test "$(git hash-object mlm-source/gradlew)" = "d24fc200c47ebdfa6f663f088eb0530e401a47ae"
+          chmod +x mlm-source/gradlew
+          test -s mlm-source/gradle/wrapper/gradle-wrapper.jar
+          sed -i '/^org\.gradle\.java\.home=/d' mlm-source/gradle.properties
+          sed -i '/^org\.gradle\.java\.installations\.paths=/d' mlm-source/gradle.properties
+          sed -i 's/ -Djdk\.net\.unixdomain\.tmpdir=[^ ]*//' mlm-source/gradle.properties
+          sed -i 's/-Xmx4096m/-Xmx3072m/' mlm-source/gradle.properties
+      - uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: nexavpn-debug-signing-key-v1
+      - name: Integrate MLM and Bridge into one package
+        run: bash scripts/integrate-nexavpn-sources.sh mlm-source bridge-source build/NexaVPN
+      - name: Test and build one signed universal APK
+        working-directory: build/NexaVPN
+        run: |
+          ./gradlew --no-daemon --max-workers=2 -PmlmTestSign \
+            :app:testDebugUnitTest :bridge-integration:testDebugUnitTest :app:assembleRelease
+      - name: Verify the one APK and create checksums
+        run: |
+          mkdir -p dist
+          APK="$(find build/NexaVPN/app/build/outputs/apk/release -type f -name '*universal*release.apk' | head -n 1)"
+          if [ -z "$APK" ]; then APK="$(find build/NexaVPN/app/build/outputs/apk/release -type f -name '*.apk' | head -n 1)"; fi
+          test -s "$APK"
+          cp "$APK" dist/NexaVPN-universal-release.apk
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose dist/NexaVPN-universal-release.apk
+          sha256sum dist/NexaVPN-universal-release.apk | tee dist/SHA256SUMS.txt
+      - name: Package complete combined source tree and provenance
+        run: |
+          tar -czf dist/NexaVPN-complete-source.tar.gz -C build/NexaVPN \
+            --exclude=.git --exclude=.gradle --exclude='*/build' --exclude='app/build' .
+          cp build/NexaVPN/NEXAVPN-MODIFICATIONS.md dist/
+          cp build/NexaVPN/README.NEXAVPN.md dist/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: NexaVPN-APK-and-complete-source
+          path: |
+            dist/NexaVPN-universal-release.apk
+            dist/NexaVPN-complete-source.tar.gz
+            dist/SHA256SUMS.txt
+            dist/NEXAVPN-MODIFICATIONS.md
+            dist/README.NEXAVPN.md
+          if-no-files-found: error
+          retention-days: 30
+
+  publish-release:
+    name: Publish verified NexaVPN APK and source
+    runs-on: ubuntu-latest
+    needs: android
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: NexaVPN-APK-and-complete-source
+          path: dist
+      - name: Publish release with upstream credits and binary provenance note
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: nexavpn-${{ github.run_number }}
+          target_commitish: ${{ github.sha }}
+          name: NexaVPN 1.0.0 — build ${{ github.run_number }}
+          body: |
+            One universal NexaVPN APK with MLM VPN and embedded Bridge Mode.
+
+            **Based on Bridge by m4hdisa: https://github.com/m4hdisa/Bridge-Android**
+
+            MLM VPN source: https://github.com/mlmvpn/mlmvpn_android
+
+            The source archive includes the pinned source trees and integration changes. Note: the
+            MLM source repository omits a number of required prebuilt native engine libraries; this
+            build only accepts a legacy 1.2.45 binary bundle when both APK hashes match the fixed
+            values documented in the workflow. The native-binary source/provenance gap is described
+            in NEXAVPN-MODIFICATIONS.md; this is not yet a completely source-reproducible build.
+
+            The release APK is signed with the NexaVPN CI debug signing certificate for personal
+            installation/testing, not a Play Store production signing key.
+          files: |
+            dist/NexaVPN-universal-release.apk
+            dist/NexaVPN-complete-source.tar.gz
+            dist/SHA256SUMS.txt
+            dist/NEXAVPN-MODIFICATIONS.md
+            dist/README.NEXAVPN.md

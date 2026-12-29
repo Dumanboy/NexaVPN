@@ -1,28 +1,18 @@
 {
-  "generated_at": "2026-12-29",
   "product": "NexaVPN",
-  "sources": [
-    {
-      "role": "android_base",
-      "repository": "https://github.com/mlmvpn/mlmvpn_android.git",
-      "ref": "main",
-      "commit": "fa64b25dd61237a3f6738f1494deb20cf756eee7",
-      "observed_app_version": "1.2.45",
-      "notes": "Kotlin + Jetpack Compose; minSdk 24, compileSdk 36; uses Git LFS for native binaries/data."
-    },
-    {
-      "role": "android_feature_source",
-      "repository": "https://github.com/m4hdisa/Bridge-Android.git",
-      "ref": "v0.7.0",
-      "commit": "ff5f763169dd8e40029d47a37e4661fd29d884f4",
-      "observed_app_version": "0.7.0",
-      "notes": "Kotlin + Jetpack Compose; minSdk 24, compileSdk 36, Java 17; has its own BridgeVpnService and libbox.aar."
-    },
-    {
-      "role": "desktop_reference_only",
-      "repository": "https://github.com/m4hdisa/Bridge-app.git",
-      "ref": "main",
-      "notes": "Desktop Electron/React project; not the Android source module."
-    }
-  ]
+  "android_base": {
+    "repository": "https://github.com/mlmvpn/mlmvpn_android",
+    "commit": "fa64b25dd61237a3f6738f1494deb20cf756eee7",
+    "version_name": "1.2.45"
+  },
+  "embedded_bridge": {
+    "repository": "https://github.com/m4hdisa/Bridge-Android",
+    "commit": "ff5f763169dd8e40029d47a37e4661fd29d884f4",
+    "version_name": "0.7.0"
+  },
+  "application_id": "app.nexavpn.mobile",
+  "version": "1.0.0",
+  "bridge_gomobile_runtime_namespace": "bg",
+  "mlm_psiphon_gomobile_runtime_namespace": "pg",
+  "bridge_native_library_prefix": "libnxb_"
 }
