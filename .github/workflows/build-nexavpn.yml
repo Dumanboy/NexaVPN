@@ -1,5 +1,5 @@
-name: Build NexaVPN full-source Android APK
-run-name: 'NexaVPN APK build #${{ github.run_number }}'
+name: Build NexaVPN Android APK without embedded Messenger
+run-name: 'NexaVPN no-messenger APK build #${{ github.run_number }}'
 
 on:
   push:
@@ -169,7 +169,7 @@ jobs:
           retention-days: 7
 
   android:
-    name: Integrate both source trees, test and build one APK
+    name: Integrate VPN and Bridge sources, exclude Messenger, test and build one APK
     runs-on: ubuntu-latest
     outputs:
       release_signed: ${{ steps.signing.outputs.release_signed }}
@@ -183,14 +183,6 @@ jobs:
           ref: fa64b25dd61237a3f6738f1494deb20cf756eee7
           path: mlm-source
           lfs: true
-      # The pinned MLM public snapshot omits mlm-chat/core and the Telegram/Media3
-      # chat source tree, although its JNI manifest and settings.gradle reference them.
-      # This exact companion commit supplies those missing paths from a fixed source pin.
-      - uses: actions/checkout@v5
-        with:
-          repository: Vauth/mlmvpn_free
-          ref: 50a2f8eb63ec76ab6b5e02c2a2d07ea20ad114aa
-          path: mlmchat-core-source
       - uses: actions/checkout@v5
         with:
           repository: m4hdisa/Bridge-Android
@@ -228,62 +220,6 @@ jobs:
         run: |
           yes | sdkmanager --licenses >/dev/null
           sdkmanager "platforms;android-36" "build-tools;35.0.0" "build-tools;36.0.0" "platform-tools" "ndk;27.2.12479018"
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: aarch64-linux-android,armv7-linux-androideabi
-      - name: Install cargo-ndk
-        run: command -v cargo-ndk >/dev/null || cargo install cargo-ndk
-      - uses: actions/cache@v4
-        with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            mlm-source/mlm-chat/core/target
-          key: ${{ runner.os }}-nexavpn-cargo-${{ hashFiles('mlm-source/mlm-chat/android/jni/Cargo.lock') }}
-          restore-keys: ${{ runner.os }}-nexavpn-cargo-
-      - name: Restore omitted MLM Telegram and Media3 project tree
-        run: |
-          # settings.gradle references these paths, but the public MLM snapshot omits chat/ entirely.
-          test -s mlmchat-core-source/chat/TMessagesProj/build.gradle
-          test -s mlmchat-core-source/chat/TMessagesProj_Modules/media/core_settings.gradle
-          test -s mlmchat-core-source/chat/build-logic/settings.gradle.kts
-          test -s mlmchat-core-source/chat/TMessagesProj/lib/jlatexmath/jlatexmath/build.gradle
-          mkdir -p mlm-source/chat
-          cp -a mlmchat-core-source/chat/. mlm-source/chat/
-          for required in \
-            chat/build-logic/settings.gradle.kts \
-            chat/TMessagesProj/build.gradle \
-            chat/TMessagesProj/lib/jlatexmath/jlatexmath/build.gradle \
-            chat/TMessagesProj_Modules/media/core_settings.gradle; do
-            test -s "mlm-source/$required" || { echo "Missing restored MLM CHAT file: $required"; exit 1; }
-          done
-          echo "Restored the complete pinned MLM Telegram/Media3 chat tree"
-      - name: Restore missing pinned MLM CHAT Rust core source
-        run: |
-          test -s mlmchat-core-source/mlm-chat/core/Cargo.toml
-          test -s mlmchat-core-source/mlm-chat/core/src/lib.rs
-          grep -q '^name = "mlmchat-core"$' mlmchat-core-source/mlm-chat/core/Cargo.toml
-          grep -q '^mlmchat-core = { path = "../../core" }$' mlm-source/mlm-chat/android/jni/Cargo.toml
-          mkdir -p mlm-source/mlm-chat/core
-          cp -a mlmchat-core-source/mlm-chat/core/. mlm-source/mlm-chat/core/
-          test -s mlm-source/mlm-chat/core/Cargo.toml
-          test -s mlm-source/mlm-chat/core/src/lib.rs
-          # Restore the relay templates embedded by Rust include_str!.
-          for asset in Mailbox.gs MailboxWorker.js Door.gs; do
-            test -s "mlmchat-core-source/mlm-chat/relay/$asset"
-          done
-          mkdir -p mlm-source/mlm-chat/relay
-          cp -a mlmchat-core-source/mlm-chat/relay/. mlm-source/mlm-chat/relay/
-          for asset in Mailbox.gs MailboxWorker.js Door.gs; do
-            test -s "mlm-source/mlm-chat/relay/$asset"
-          done
-          echo "Restored pinned mlmchat-core and relay templates"
-      - name: Build MLM Chat's native Rust core
-        working-directory: mlm-source
-        run: |
-          export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/27.2.12479018"
-          export ANDROID_NDK_ROOT="$ANDROID_NDK_HOME"
-          bash mlm-chat/android/scripts/build-native.sh
       - name: Fetch and hash-check the required MLM Android AARs
         run: |
           mkdir -p mlm-source/app/libs scripts/nexavpn
@@ -310,20 +246,18 @@ jobs:
           # Only the two exact inspected APK hashes are accepted; no changed mirror binary is trusted.
           UA="Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Mobile Safari/537.36"
           TMP="$RUNNER_TEMP/mlm-native"
-          mkdir -p "$TMP" mlm-source/app/src/main/jniLibs/arm64-v8a mlm-source/app/src/main/jniLibs/armeabi-v7a mlm-source/chat/TMessagesProj/src/main/jniLibs/arm64-v8a mlm-source/chat/TMessagesProj/src/main/jniLibs/armeabi-v7a
-          ARM64_URL=$(curl -fsSL -A "$UA" https://appteka.store/app/820r334869 | grep -oP 'download/334869/com\.mlmvpn\.scanner_1\.2\.45_2000081\.apk\?e=\d+\\u0026s=[A-Za-z0-9_-]+' | head -1 | sed 's/\\u0026/\&/g' | sed 's|^|https://appteka.store/|')
+          mkdir -p "$TMP" mlm-source/app/src/main/jniLibs/arm64-v8a mlm-source/app/src/main/jniLibs/armeabi-v7a
+          ARM64_URL=$(curl -fsSL --retry 5 --retry-all-errors --retry-delay 5 --connect-timeout 30 --max-time 240 -A "$UA" https://appteka.store/app/820r334869 | grep -oP 'download/334869/com\.mlmvpn\.scanner_1\.2\.45_2000081\.apk\?e=\d+\\u0026s=[A-Za-z0-9_-]+' | head -1 | sed 's/\\u0026/\&/g' | sed 's|^|https://appteka.store/|')
           test -n "$ARM64_URL"
-          curl -fsSL -A "$UA" -e https://appteka.store/app/820r334869 -o "$TMP/mlmvpn-1.2.45-arm64.apk" "$ARM64_URL"
+          curl -fsSL --retry 5 --retry-all-errors --retry-delay 5 --connect-timeout 30 --max-time 240 -A "$UA" -e https://appteka.store/app/820r334869 -o "$TMP/mlmvpn-1.2.45-arm64.apk" "$ARM64_URL"
           echo "fc16c090032f949d3484e71e633cb26be66b4b57e481a08d430870dbd8c97a2a  $TMP/mlmvpn-1.2.45-arm64.apk" | sha256sum -c -
-          ARM32_URL=$(curl -fsSL -A "$UA" https://appteka.store/app/c0cr334862 | grep -oP 'download/334862/com\.mlmvpn\.scanner_1\.2\.45_1000081\.apk\?e=\d+\\u0026s=[A-Za-z0-9_-]+' | head -1 | sed 's/\\u0026/\&/g' | sed 's|^|https://appteka.store/|')
+          ARM32_URL=$(curl -fsSL --retry 5 --retry-all-errors --retry-delay 5 --connect-timeout 30 --max-time 240 -A "$UA" https://appteka.store/app/c0cr334862 | grep -oP 'download/334862/com\.mlmvpn\.scanner_1\.2\.45_1000081\.apk\?e=\d+\\u0026s=[A-Za-z0-9_-]+' | head -1 | sed 's/\\u0026/\&/g' | sed 's|^|https://appteka.store/|')
           test -n "$ARM32_URL"
-          curl -fsSL -A "$UA" -e https://appteka.store/app/c0cr334862 -o "$TMP/mlmvpn-1.2.45-armeabi.apk" "$ARM32_URL"
+          curl -fsSL --retry 5 --retry-all-errors --retry-delay 5 --connect-timeout 30 --max-time 240 -A "$UA" -e https://appteka.store/app/c0cr334862 -o "$TMP/mlmvpn-1.2.45-armeabi.apk" "$ARM32_URL"
           echo "498db4cb643ce2da6bf9f6098e04ac262d255ef88c910b3a9917e91038961ea7  $TMP/mlmvpn-1.2.45-armeabi.apk" | sha256sum -c -
-          unzip -o -q "$TMP/mlmvpn-1.2.45-arm64.apk" 'lib/arm64-v8a/*.so' -x 'lib/arm64-v8a/libmlmchat.so' -d "$TMP/x64"
-          unzip -o -q "$TMP/mlmvpn-1.2.45-armeabi.apk" 'lib/armeabi-v7a/*.so' -x 'lib/armeabi-v7a/libmlmchat.so' -d "$TMP/x32"
-          mv "$TMP/x64/lib/arm64-v8a/libtmessages.49.so" mlm-source/chat/TMessagesProj/src/main/jniLibs/arm64-v8a/
+          unzip -o -q "$TMP/mlmvpn-1.2.45-arm64.apk" 'lib/arm64-v8a/*.so' -x 'lib/arm64-v8a/libmlmchat.so' 'lib/arm64-v8a/libtmessages.49.so' -d "$TMP/x64"
+          unzip -o -q "$TMP/mlmvpn-1.2.45-armeabi.apk" 'lib/armeabi-v7a/*.so' -x 'lib/armeabi-v7a/libmlmchat.so' 'lib/armeabi-v7a/libtmessages.49.so' -d "$TMP/x32"
           mv "$TMP/x64/lib/arm64-v8a/"*.so mlm-source/app/src/main/jniLibs/arm64-v8a/
-          mv "$TMP/x32/lib/armeabi-v7a/libtmessages.49.so" mlm-source/chat/TMessagesProj/src/main/jniLibs/armeabi-v7a/
           mv "$TMP/x32/lib/armeabi-v7a/"*.so mlm-source/app/src/main/jniLibs/armeabi-v7a/
           # AARs provide their own JNI payloads. Remove same-name copies from the APK bundle
           # before Gradle merges jniLibs, otherwise duplicate libgojni.so and similar entries fail.
@@ -351,8 +285,10 @@ jobs:
         with:
           path: ~/.android/debug.keystore
           key: nexavpn-debug-signing-key-v1
-      - name: Integrate MLM and Bridge into one package
+      - name: Integrate MLM VPN and Bridge into one package
         run: bash scripts/integrate-nexavpn-sources.sh mlm-source bridge-source build/NexaVPN
+      - name: Exclude embedded Messenger from the Android APK
+        run: python3 scripts/nexavpn/strip-mlm-messenger.py build/NexaVPN
       - name: Apply Android security baseline
         run: |
           python3 scripts/security/prepare-android-security.py build/NexaVPN
@@ -468,17 +404,17 @@ jobs:
       - name: Publish release with upstream credits and binary provenance note
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: nexavpn-${{ github.run_number }}
+          tag_name: v1.0.0
           target_commitish: ${{ github.sha }}
           name: NexaVPN 1.0.0 — build ${{ github.run_number }}
           body: |
-            One universal NexaVPN APK with MLM VPN and embedded Bridge Mode.
+            One universal NexaVPN Android APK with MLM VPN and embedded Bridge Mode; the embedded MLM CHAT / Telegram / Media3 messenger is excluded.
 
             **Based on Bridge by m4hdisa: https://github.com/m4hdisa/Bridge-Android**
 
             MLM VPN source: https://github.com/mlmvpn/mlmvpn_android
 
-            The source archive includes the pinned source trees and integration changes. Note: the
+            The source archive includes the pinned VPN and Bridge source trees and integration changes with Messenger source and binaries removed. Note: the
             MLM source repository omits a number of required prebuilt native engine libraries; this
             build only accepts a legacy 1.2.45 binary bundle when both APK hashes match the fixed
             values documented in the workflow. The native-binary source/provenance gap is described

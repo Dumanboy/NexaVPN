@@ -1,36 +1,19 @@
-# NexaVPN — combined Android VPN
+# NexaVPN no-messenger Android build patch
 
-NexaVPN is being assembled from two pinned Android source projects into **one Android application and one universal APK**:
+This patch prepares the `integration/full-source-merge` GitHub Actions workflow to build a single Android APK with MLM VPN and Bridge while excluding the embedded MLM CHAT / Telegram / Media3 messenger, its Rust chat core, Messenger widgets/services, and Messenger JNI libraries.
 
-- MLM VPN Android: https://github.com/mlmvpn/mlmvpn_android
-- Bridge Android: https://github.com/m4hdisa/Bridge-Android
+It also adds bounded retries to the Appteka legacy-native-bundle downloads. The previous observed Actions run failed at that network download step before Gradle started.
 
-**Based on Bridge by m4hdisa: https://github.com/m4hdisa/Bridge-Android**
+The patch is pinned to the current NexaVPN workflow and the MLM Android source snapshot inspected on 2026-12-29. The source-strip script is intentionally strict and aborts if its pinned source anchors drift or Messenger references remain. It does not delete VPN engines or Bridge native libraries.
 
-The MLM VPN app is the base package. Bridge is included as an in-app **Bridge Mode** destination. The integration uses a VPN handoff coordinator so both engines do not intentionally hold Android's VPN/TUN slot at the same time. Android's standard user VPN-consent dialog remains required.
+Apply in Termux with `bash apply-nexavpn-no-messenger.sh`. The script resolves the existing workflow conflict using the updated upstream version, preserves both conflict sides as local backups, keeps the Git stash, validates the patch, commits only the five relevant files, and pushes the `integration/full-source-merge` branch.
 
-## Build
+The Android app's update checker points to `Dumanboy/NexaVPN`, not the upstream MLM app. The initial integrated app version and release tag are `1.0.0` / `v1.0.0`; later releases must increment the Android version and matching GitHub tag together.
 
-The full build is automated by `.github/workflows/build-nexavpn.yml` on pushes to `integration/**` branches or by manual workflow dispatch. The workflow pins both upstream commits, obtains and hash-checks the native components needed by the two projects, runs unit tests, builds a universal release APK, verifies its APK signature, and publishes the APK plus the combined source archive as a GitHub Release.
+The ZIP is a source/workflow patch, not an APK. GitHub Actions must complete successfully before `NexaVPN-universal-release.apk` is available in the `NexaVPN-APK-and-complete-source` artifact. A GitHub Release is published only when release-signing secrets are configured and security checks pass.
 
-To reproduce the integration locally after obtaining the pinned source trees and staged binaries:
+## Android APK scope
 
-```bash
-bash scripts/nexavpn/repackage-gomobile-aar.sh path/to/libbox.aar bg
-bash scripts/nexavpn/repackage-gomobile-aar.sh path/to/psiphontunnel.aar pg
-bash scripts/integrate-nexavpn-sources.sh path/to/mlmvpn_android path/to/Bridge-Android build/NexaVPN
-```
+The current Android APK intentionally excludes the embedded MLM CHAT / Telegram / Media3 messenger, its Rust chat core, Messenger-only widgets, services and native libraries. The MLM VPN app, its VPN engines and the integrated Bridge Mode remain included. Messenger, iOS, desktop and web builds are deferred to a later phase.
 
-Then use the Android SDK/NDK and Java toolchain documented in the workflow to run the Gradle tests and assemble the release build.
-
-## Important provenance note
-
-The pinned MLM VPN source repository does not contain every prebuilt native engine binary required by its existing Android app. The workflow currently restores a legacy MLM 1.2.45 native bundle from an external mirror and accepts it only when two fixed SHA-256 values match. The mirror's APK signing identity is not independently verified. Therefore the source and build procedure are documented, but this is **not yet a fully source-reproducible build**. See `NEXAVPN-MODIFICATIONS.md` in the generated source archive for details.
-
-## Ownership and security
-
-The NexaVPN repository owner controls the source, GitHub Actions workflow, release publication and signing configuration. Runtime VPN activation still requires Android's explicit VPN permission. No embedded master password, private signing key, hidden privilege escalation, or bypass of Android's consent screen is part of the app.
-
-## Licences and attribution
-
-The combined work is GPL-derived. Keep the upstream GPL notices and Bridge's additional attribution terms. The final source archive includes both upstream source trees and their licence notices. See `legal/NOTICE.md`.
+The initial APK version is `1.0.0`. The updater checks releases in this NexaVPN repository; when a future app version is prepared, increment the Android version and update the release tag in the workflow together.
