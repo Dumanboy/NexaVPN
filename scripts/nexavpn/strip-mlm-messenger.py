@@ -391,8 +391,7 @@ remove_regex(
 )
 remove_regex(
     "app/src/main/AndroidManifest.xml",
-    r"(?ms)^        <!-- «گره»: unread count and network state, written by Gereh's bridge in :chat \(GerehWidget\.kt\)\. -->\n"
-    r"        <receiver android:name=\"\.widget\.GerehWidget\".*?^        </receiver>\n",
+    r"(?ms)^[ \t]*<receiver\b(?=[^>]*android:name=\"\.widget\.GerehWidget\")[^>]*>.*?^[ \t]*</receiver>[ \t]*\n?",
     "Messenger widget manifest entry",
 )
 for path in (APP / "src/main/res").glob("values*/strings.xml"):
