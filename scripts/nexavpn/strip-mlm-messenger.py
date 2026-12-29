@@ -244,6 +244,13 @@ replace_once(
     "Messenger menu dialog",
 )
 
+# Remove the Messenger restore control from the general Settings screen.
+remove_regex(
+    "app/src/main/java/com/mlmvpn/scanner/ui/settings/SettingsScreen.kt",
+    r"(?ms)^                // Gereh taken out from its tile's menu \(q3\): the one way back\n.*?^                }\n(?=            }\n\n            SettingsSectionHeader\(stringResource\(R.string.settings_group_about\)\)\n)",
+    "Messenger restore control in Settings",
+)
+
 # F. Remove Messenger-only Widget Studio/locale/refresh hooks; retain normal VPN method widgets.
 rel = "app/src/main/java/com/mlmvpn/scanner/ui/widgetstudio/WidgetStudioScreen.kt"
 data = read(rel)
@@ -385,13 +392,13 @@ write(rel, data)
 # J. Remove Messenger-only manifest components and resources.
 remove_regex(
     "app/src/main/AndroidManifest.xml",
-    r"(?s)<activity\b(?=[^>]*android:name=\"\.ui\.GerehImportActivity\")[^>]*/>",
+    r"(?s)<activity\b(?=[^>]*[A-Za-z0-9_]+:name=\"\.ui\.GerehImportActivity\")[^>]*/>",
     "Messenger import activity manifest entry",
     required=False,
 )
 remove_regex(
     "app/src/main/AndroidManifest.xml",
-    r"(?s)<receiver\b(?=[^>]*android:name=\"\.widget\.GerehWidget\")[^>]*>.*?</receiver>",
+    r"(?s)<receiver\b(?=[^>]*[A-Za-z0-9_]+:name=\"\.widget\.GerehWidget\")[^>]*>.*?</receiver>",
     "Messenger widget manifest entry",
     required=False,
 )
