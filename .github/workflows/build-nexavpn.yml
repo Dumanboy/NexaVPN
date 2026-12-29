@@ -250,7 +250,16 @@ jobs:
           cp -a mlmchat-core-source/mlm-chat/core/. mlm-source/mlm-chat/core/
           test -s mlm-source/mlm-chat/core/Cargo.toml
           test -s mlm-source/mlm-chat/core/src/lib.rs
-          echo "Restored pinned mlmchat-core Rust crate"
+          # Restore the relay templates embedded by Rust include_str!.
+          for asset in Mailbox.gs MailboxWorker.js Door.gs; do
+            test -s "mlmchat-core-source/mlm-chat/relay/$asset"
+          done
+          mkdir -p mlm-source/mlm-chat/relay
+          cp -a mlmchat-core-source/mlm-chat/relay/. mlm-source/mlm-chat/relay/
+          for asset in Mailbox.gs MailboxWorker.js Door.gs; do
+            test -s "mlm-source/mlm-chat/relay/$asset"
+          done
+          echo "Restored pinned mlmchat-core and relay templates"
       - name: Build MLM Chat's native Rust core
         working-directory: mlm-source
         run: |

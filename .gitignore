@@ -13,3 +13,7 @@ local.properties
 *.jks
 *.keystore
 *.p12
+nexavpn-upload.b64
+
+# Private signing exports
+*.b64
