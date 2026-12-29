@@ -182,6 +182,14 @@ jobs:
           ref: fa64b25dd61237a3f6738f1494deb20cf756eee7
           path: mlm-source
           lfs: true
+      # The pinned MLM public snapshot omits mlm-chat/core, although the JNI
+      # manifest depends on it. This exact companion commit carries the matching
+      # Rust crate; its JNI and Android wrapper files match the MLM pin byte-for-byte.
+      - uses: actions/checkout@v5
+        with:
+          repository: Vauth/mlmvpn_free
+          ref: 50a2f8eb63ec76ab6b5e02c2a2d07ea20ad114aa
+          path: mlmchat-core-source
       - uses: actions/checkout@v5
         with:
           repository: m4hdisa/Bridge-Android
@@ -232,10 +240,22 @@ jobs:
             mlm-source/mlm-chat/core/target
           key: ${{ runner.os }}-nexavpn-cargo-${{ hashFiles('mlm-source/mlm-chat/android/jni/Cargo.lock') }}
           restore-keys: ${{ runner.os }}-nexavpn-cargo-
+      - name: Restore missing pinned MLM CHAT Rust core source
+        run: |
+          test -s mlmchat-core-source/mlm-chat/core/Cargo.toml
+          test -s mlmchat-core-source/mlm-chat/core/src/lib.rs
+          grep -q '^name = "mlmchat-core"$' mlmchat-core-source/mlm-chat/core/Cargo.toml
+          grep -q '^mlmchat-core = { path = "../../core" }$' mlm-source/mlm-chat/android/jni/Cargo.toml
+          mkdir -p mlm-source/mlm-chat/core
+          cp -a mlmchat-core-source/mlm-chat/core/. mlm-source/mlm-chat/core/
+          test -s mlm-source/mlm-chat/core/Cargo.toml
+          test -s mlm-source/mlm-chat/core/src/lib.rs
+          echo "Restored pinned mlmchat-core Rust crate"
       - name: Build MLM Chat's native Rust core
         working-directory: mlm-source
         run: |
           export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/27.2.12479018"
+          export ANDROID_NDK_ROOT="$ANDROID_NDK_HOME"
           bash mlm-chat/android/scripts/build-native.sh
       - name: Fetch and hash-check the required MLM Android AARs
         run: |
