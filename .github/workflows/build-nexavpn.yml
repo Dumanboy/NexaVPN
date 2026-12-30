@@ -430,11 +430,14 @@ jobs:
         with:
           tag_name: v1.0.0
           target_commitish: ${{ github.sha }}
-          name: NexaVPN 1.0.0 — build ${{ github.run_number }}
+          name: 'Based on Bridge by m4hdisa: https://github.com/m4hdisa/Bridge-Android | NexaVPN 1.0.0 — build ${{ github.run_number }}'
           body: |
-            One universal NexaVPN Android APK with MLM VPN and embedded Bridge Mode; the embedded MLM CHAT / Telegram / Media3 messenger is excluded.
+            # Based on Bridge by m4hdisa: https://github.com/m4hdisa/Bridge-Android
 
-            **Based on Bridge by m4hdisa: https://github.com/m4hdisa/Bridge-Android**
+            # NexaVPN 1.0.0 — combined Android VPN application
+
+            This is a modified version of Bridge and MLM VPN, integrated into one NexaVPN package. It is not the official Bridge app; Bridge is not claimed as original NexaVPN work. The embedded MLM CHAT / Telegram / Media3 messenger is excluded.
+
 
             MLM VPN source: https://github.com/mlmvpn/mlmvpn_android
 
