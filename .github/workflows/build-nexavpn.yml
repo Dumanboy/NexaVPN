@@ -112,31 +112,31 @@ jobs:
           PSIPHON_BUILD="$RUNNER_TEMP/psiphon-build-16kb.sh"
           cp ../aether-source/psiphon-build.sh "$PSIPHON_BUILD"
           python3 - "$PSIPHON_BUILD" <<'PY'
-import pathlib, sys
-p=pathlib.Path(sys.argv[1])
-s=p.read_text()
-old='go build -buildmode=pie -trimpath -ldflags "-s -w -checklinkname=0" -o'
-new='go build -buildmode=pie -trimpath -ldflags "-s -w -checklinkname=0 -extldflags=-Wl,-z,max-page-size=16384,-z,common-page-size=16384" -o'
-if old not in s: raise SystemExit("Psiphon build command changed; refusing an unverified patch")
-p.write_text(s.replace(old,new,1))
-PY
+          import pathlib, sys
+          p=pathlib.Path(sys.argv[1])
+          s=p.read_text()
+          old='go build -buildmode=pie -trimpath -ldflags "-s -w -checklinkname=0" -o'
+          new='go build -buildmode=pie -trimpath -ldflags "-s -w -checklinkname=0 -extldflags=-Wl,-z,max-page-size=16384,-z,common-page-size=16384" -o'
+          if old not in s: raise SystemExit("Psiphon build command changed; refusing an unverified patch")
+          p.write_text(s.replace(old,new,1))
+          PY
           export CC="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android29-clang"
           PSIPHON_OUT="$RUNNER_TEMP/psiphon-arm64"
           bash "$PSIPHON_BUILD" android arm64 "$PSIPHON_OUT" "" "$PWD/app/src/main/assets/licenses"
           test -s "$PSIPHON_OUT/psiphon-tunnel-core"
           install -m 755 "$PSIPHON_OUT/psiphon-tunnel-core" app/src/main/jniLibs/arm64-v8a/libpsiphon.so
           python3 - app/src/main/jniLibs/arm64-v8a/libpsiphon.so <<'PY'
-import pathlib, subprocess, sys
-p=pathlib.Path(sys.argv[1])
-header=subprocess.check_output(["readelf","-h",str(p)],text=True)
-if "DYN" not in next((x for x in header.splitlines() if "Type:" in x),""):
-    raise SystemExit("Psiphon ARM64 output is not PIE (ET_DYN)")
-program=subprocess.check_output(["readelf","-lW",str(p)],text=True)
-aligns=[int(x.split()[-1],0) for x in program.splitlines() if x.lstrip().startswith("LOAD")]
-if not aligns or min(aligns)<16384:
-    raise SystemExit(f"Psiphon ARM64 PT_LOAD alignment is below 16 KB: {aligns}")
-print("PASS: Psiphon ARM64 is PIE and all PT_LOAD segments are 16 KB aligned.")
-PY
+          import pathlib, subprocess, sys
+          p=pathlib.Path(sys.argv[1])
+          header=subprocess.check_output(["readelf","-h",str(p)],text=True)
+          if "DYN" not in next((x for x in header.splitlines() if "Type:" in x),""):
+              raise SystemExit("Psiphon ARM64 output is not PIE (ET_DYN)")
+          program=subprocess.check_output(["readelf","-lW",str(p)],text=True)
+          aligns=[int(x.split()[-1],0) for x in program.splitlines() if x.lstrip().startswith("LOAD")]
+          if not aligns or min(aligns)<16384:
+              raise SystemExit(f"Psiphon ARM64 PT_LOAD alignment is below 16 KB: {aligns}")
+          print("PASS: Psiphon ARM64 is PIE and all PT_LOAD segments are 16 KB aligned.")
+          PY
           export CC="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/armv7a-linux-androideabi29-clang"
           PSIPHON_OUT="$RUNNER_TEMP/psiphon-armv7"
           bash "$PSIPHON_BUILD" android arm "$PSIPHON_OUT" "7" "$PWD/app/src/main/assets/licenses"
@@ -450,20 +450,20 @@ PY
           mkdir -p "$AUDIT_DIR"
           unzip -o -q dist/NexaVPN-universal-release.apk 'lib/arm64-v8a/*.so' -d "$AUDIT_DIR"
           python3 - "$AUDIT_DIR/lib/arm64-v8a" <<'PY'
-import pathlib, subprocess, sys
-root=pathlib.Path(sys.argv[1])
-libs=sorted(root.glob("*.so"))
-if not libs: raise SystemExit("No ARM64 native libraries were packaged")
-bad=[]
-for lib in libs:
-    out=subprocess.check_output(["readelf","-lW",str(lib)],text=True)
-    aligns=[int(line.split()[-1],0) for line in out.splitlines() if line.lstrip().startswith("LOAD")]
-    if not aligns or min(aligns)<16384:
-        bad.append((lib.name,aligns))
-if bad:
-    raise SystemExit("16 KB ELF alignment failed: "+repr(bad))
-print(f"PASS: {len(libs)} ARM64 native libraries are 16 KB ELF aligned.")
-PY
+          import pathlib, subprocess, sys
+          root=pathlib.Path(sys.argv[1])
+          libs=sorted(root.glob("*.so"))
+          if not libs: raise SystemExit("No ARM64 native libraries were packaged")
+          bad=[]
+          for lib in libs:
+              out=subprocess.check_output(["readelf","-lW",str(lib)],text=True)
+              aligns=[int(line.split()[-1],0) for line in out.splitlines() if line.lstrip().startswith("LOAD")]
+              if not aligns or min(aligns)<16384:
+                  bad.append((lib.name,aligns))
+          if bad:
+              raise SystemExit("16 KB ELF alignment failed: "+repr(bad))
+          print(f"PASS: {len(libs)} ARM64 native libraries are 16 KB ELF aligned.")
+          PY
           for apk in dist/*.apk; do
             "$ANDROID_HOME/build-tools/36.0.0/zipalign" -c -v 4 "$apk"
           done
@@ -530,29 +530,29 @@ PY
           scan_status=$?
           set -e
           python3 - mobsfscan.sarif "$scan_status" <<'PY'
-import json, pathlib, sys
-path=pathlib.Path(sys.argv[1])
-scan_status=int(sys.argv[2])
-if not path.is_file(): raise SystemExit("MobSF did not produce SARIF output")
-data=json.loads(path.read_text())
-results=[result for run in data.get("runs",[]) for result in run.get("results",[])]
-errors=[r for r in results if r.get("level")=="error"]
-allowed="android_manifest_insecure_minsdk_error"
-unexpected=[r for r in errors if r.get("ruleId")!=allowed]
-if unexpected:
-    raise SystemExit("MobSF error-level findings outside the documented API 24 compatibility waiver: "+
+          import json, pathlib, sys
+          path=pathlib.Path(sys.argv[1])
+          scan_status=int(sys.argv[2])
+          if not path.is_file(): raise SystemExit("MobSF did not produce SARIF output")
+          data=json.loads(path.read_text())
+          results=[result for run in data.get("runs",[]) for result in run.get("results",[])]
+          errors=[r for r in results if r.get("level")=="error"]
+          allowed="android_manifest_insecure_minsdk_error"
+          unexpected=[r for r in errors if r.get("ruleId")!=allowed]
+          if unexpected:
+              raise SystemExit("MobSF error-level findings outside the documented API 24 compatibility waiver: "+
                      ", ".join(sorted({r.get("ruleId","<unknown>") for r in unexpected})))
-waived=[r for r in errors if r.get("ruleId")==allowed]
-pathlib.Path("mobsfscan-policy-waivers.txt").write_text(
-    "API 24 compatibility waiver: android_manifest_insecure_minsdk_error\n"
-    "Reason: NexaVPN follows both pinned upstream Android projects' minSdk 24 baseline (Android 7.0).\n"
-    "The app's Aether/Free WARP route remains gated by its upstream Android 10 minimum.\n"
-    f"Occurrences: {len(waived)}\n"
-    "All other MobSF error-level findings remain build blockers.\n")
-if scan_status!=0 and not waived:
-    raise SystemExit(f"MobSF exited {scan_status} without an allowed API 24 finding; treating as scanner failure")
-print(f"MobSF results={len(results)}, waived API-minimum findings={len(waived)}, unexpected errors=0")
-PY
+          waived=[r for r in errors if r.get("ruleId")==allowed]
+          pathlib.Path("mobsfscan-policy-waivers.txt").write_text(
+              "API 24 compatibility waiver: android_manifest_insecure_minsdk_error\n"
+              "Reason: NexaVPN follows both pinned upstream Android projects' minSdk 24 baseline (Android 7.0).\n"
+              "The app's Aether/Free WARP route remains gated by its upstream Android 10 minimum.\n"
+              f"Occurrences: {len(waived)}\n"
+              "All other MobSF error-level findings remain build blockers.\n")
+          if scan_status!=0 and not waived:
+              raise SystemExit(f"MobSF exited {scan_status} without an allowed API 24 finding; treating as scanner failure")
+          print(f"MobSF results={len(results)}, waived API-minimum findings={len(waived)}, unexpected errors=0")
+          PY
       - uses: actions/setup-go@v7
         with:
           go-version: '1.27.3'
