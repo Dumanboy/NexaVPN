@@ -68,7 +68,7 @@ android {
     namespace 'io.github.m4hdisa.bridge'
     compileSdk 36
     defaultConfig {
-        minSdk 29
+        minSdk 24
         testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
         consumerProguardFiles 'consumer-rules.pro'
         buildConfigField 'int', 'VERSION_CODE', '52'
@@ -240,8 +240,8 @@ app_gradle, settings, vpn_switch, safe_start, bridge_service, bridge_activity, b
 
 s=app_gradle.read_text()
 s=s.replace('applicationId "com.mlmvpn.scanner"','applicationId "app.nexavpn.mobile"')
-s=s.replace('versionCode 81','versionCode 82')
-s=s.replace('versionName "1.2.45"','versionName "1.0.0"')
+s=s.replace('versionCode 81','versionCode 83')
+s=s.replace('versionName "1.2.45"','versionName "1.0.1"')
 s=s.replace('"mlmvpn-${variant.versionName}-${abi ?: \'universal\'}-${variant.buildType.name}.apk"','"nexavpn-${variant.versionName}-${abi ?: \'universal\'}-${variant.buildType.name}.apk"')
 
 if "implementation project(':bridge-integration')" not in s:
