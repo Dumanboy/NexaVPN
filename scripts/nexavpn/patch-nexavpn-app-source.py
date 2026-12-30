@@ -183,17 +183,17 @@ def main() -> None:
     app_gradle = project / "app/build.gradle"
     gradle_text = app_gradle.read_text(encoding="utf-8")
     app_test_deps = (
-        "    testImplementation 'androidx.test:core:1.6.1'\\n"
-        "    testImplementation 'androidx.test.ext:junit:1.2.1'\\n"
-        "    testImplementation 'org.robolectric:robolectric:4.16.1'\\n"
-        "    testImplementation 'io.github.takahirom.roborazzi:roborazzi:1.77.0'\\n"
-        "    testImplementation 'io.github.takahirom.roborazzi:roborazzi-compose:1.77.0'\\n"
-        "    testImplementation platform('androidx.compose:compose-bom:2026.06.01')\\n"
-        "    testImplementation 'androidx.compose.ui:ui-test-junit4'\\n"
-        "    debugImplementation 'androidx.compose.ui:ui-test-manifest'\\n"
+        "    testImplementation 'androidx.test:core:1.6.1'\n"
+        "    testImplementation 'androidx.test.ext:junit:1.2.1'\n"
+        "    testImplementation 'org.robolectric:robolectric:4.16.1'\n"
+        "    testImplementation 'io.github.takahirom.roborazzi:roborazzi:1.77.0'\n"
+        "    testImplementation 'io.github.takahirom.roborazzi:roborazzi-compose:1.77.0'\n"
+        "    testImplementation platform('androidx.compose:compose-bom:2026.06.01')\n"
+        "    testImplementation 'androidx.compose.ui:ui-test-junit4'\n"
+        "    debugImplementation 'androidx.compose.ui:ui-test-manifest'\n"
     )
     if "testImplementation 'org.robolectric:robolectric:4.16.1'" not in gradle_text:
-        anchor = "dependencies {\\n"
+        anchor = "dependencies {\n"
         if gradle_text.count(anchor) != 1:
             raise SystemExit("Cannot locate app dependency block for Bridge test dependencies")
         gradle_text = gradle_text.replace(anchor, anchor + app_test_deps, 1)
@@ -208,7 +208,7 @@ def main() -> None:
     }
 """
     if "testOptions {" not in gradle_text:
-        anchor = "android {\\n"
+        anchor = "android {\n"
         if gradle_text.count(anchor) != 1:
             raise SystemExit("Cannot locate android block for Robolectric test options")
         gradle_text = gradle_text.replace(anchor, anchor + add_test_options, 1)
