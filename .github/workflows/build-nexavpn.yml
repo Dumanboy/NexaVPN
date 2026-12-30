@@ -309,7 +309,8 @@ jobs:
           sed -i '/^org\.gradle\.java\.home=/d' mlm-source/gradle.properties
           sed -i '/^org\.gradle\.java\.installations\.paths=/d' mlm-source/gradle.properties
           sed -i 's/ -Djdk\.net\.unixdomain\.tmpdir=[^ ]*//' mlm-source/gradle.properties
-          sed -i 's/-Xmx4096m/-Xmx3072m/' mlm-source/gradle.properties
+          sed -i 's/-Xmx4096m/-Xmx5120m/' mlm-source/gradle.properties
+          printf '\norg.gradle.workers.max=1\nkotlin.compiler.execution.strategy=in-process\n' >> mlm-source/gradle.properties
       - uses: actions/cache@v6
         with:
           path: ~/.android/debug.keystore
@@ -349,10 +350,16 @@ jobs:
           NEXAVPN_KEY_PASSWORD: ${{ secrets.NEXAVPN_KEY_PASSWORD }}
         run: |
           if [ "${{ steps.signing.outputs.release_signed }}" = "true" ]; then
-            ./gradlew --no-daemon --max-workers=2 -PnexavpnReleaseSign :app:testDebugUnitTest :bridge-integration:testDebugUnitTest :app:assembleRelease
+            SIGNING_FLAG="-PnexavpnReleaseSign"
           else
-            ./gradlew --no-daemon --max-workers=2 -PmlmTestSign :app:testDebugUnitTest :bridge-integration:testDebugUnitTest :app:assembleRelease
+            SIGNING_FLAG="-PmlmTestSign"
           fi
+
+          # Compile unit tests and the minified Release APK in separate JVMs.
+          # The merged MLM + Bridge app is large; compiling Debug and Release in
+          # parallel previously exhausted the 3 GiB heap during Compose IR lowering.
+          ./gradlew --no-daemon --max-workers=1 -Pkotlin.compiler.execution.strategy=in-process "$SIGNING_FLAG" :app:testDebugUnitTest :bridge-integration:testDebugUnitTest
+          ./gradlew --no-daemon --max-workers=1 -Pkotlin.compiler.execution.strategy=in-process "$SIGNING_FLAG" :app:assembleRelease
       - name: Verify the one APK and create checksums
         run: |
           mkdir -p dist
