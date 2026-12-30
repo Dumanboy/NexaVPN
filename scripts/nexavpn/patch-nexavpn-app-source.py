@@ -237,12 +237,12 @@ def main() -> None:
     bridge_gradle = project / "bridge-integration/build.gradle"
     bridge_gradle_text = bridge_gradle.read_text(encoding="utf-8")
     bridge_test_deps = (
-        "    testImplementation 'androidx.test:core:1.6.1'\\n"
-        "    testImplementation 'androidx.test.ext:junit:1.2.1'\\n"
+        "    testImplementation 'androidx.test:core:1.6.1'\n"
+        "    testImplementation 'androidx.test.ext:junit:1.2.1'\n"
     )
     for dependency in bridge_test_deps.splitlines(keepends=True):
         if dependency.strip() and dependency.strip() not in bridge_gradle_text:
-            anchor = "    testImplementation 'junit:junit:4.13.2'\\n"
+            anchor = "    testImplementation 'junit:junit:4.13.2'\n"
             if bridge_gradle_text.count(anchor) != 1:
                 raise SystemExit("Cannot locate Bridge test dependency anchor")
             bridge_gradle_text = bridge_gradle_text.replace(anchor, anchor + dependency, 1)
@@ -256,8 +256,8 @@ def main() -> None:
         }
     }
 """
-    if "unitTests {\\n            includeAndroidResources = true" not in bridge_gradle_text:
-        anchor = "android {\\n"
+    if "unitTests {\n            includeAndroidResources = true" not in bridge_gradle_text:
+        anchor = "android {\n"
         if bridge_gradle_text.count(anchor) != 1:
             raise SystemExit("Cannot locate Bridge Android block for Robolectric options")
         bridge_gradle_text = bridge_gradle_text.replace(anchor, anchor + bridge_test_options, 1)
