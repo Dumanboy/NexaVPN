@@ -44,6 +44,14 @@ A="{http://schemas.android.com/apk/res/android}"
 ET.register_namespace("android","http://schemas.android.com/apk/res/android")
 ET.register_namespace("tools","http://schemas.android.com/tools")
 tree=ET.parse(manifest); mr=tree.getroot()
+# MobSF scans source manifests without reading Gradle's android.defaultConfig.
+# Declare the same SDK values here so its task-hijacking rules do not assume API 26.
+uses_sdk=mr.find("uses-sdk")
+if uses_sdk is None:
+    uses_sdk=ET.Element("uses-sdk")
+    mr.insert(0,uses_sdk)
+uses_sdk.set(A+"minSdkVersion","24")
+uses_sdk.set(A+"targetSdkVersion","36")
 for child in list(mr):
     if child.tag=="uses-permission" and child.get(A+"name")=="android.permission.REQUEST_INSTALL_PACKAGES":
         mr.remove(child)
@@ -65,6 +73,12 @@ tree.write(manifest,encoding="utf-8",xml_declaration=True)
 
 bridge_tree=ET.parse(bridge_manifest)
 bridge_root=bridge_tree.getroot()
+bridge_uses_sdk=bridge_root.find("uses-sdk")
+if bridge_uses_sdk is None:
+    bridge_uses_sdk=ET.Element("uses-sdk")
+    bridge_root.insert(0,bridge_uses_sdk)
+bridge_uses_sdk.set(A+"minSdkVersion","24")
+bridge_uses_sdk.set(A+"targetSdkVersion","36")
 for activity in bridge_root.iter("activity"):
     if activity.get(A+"exported","").lower()=="true":
         activity.set(A+"taskAffinity","")
