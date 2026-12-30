@@ -431,6 +431,10 @@ jobs:
           tar -xzf security-input/NexaVPN-complete-source.tar.gz -C security-source
           # Scan only the actual merged modules; the upstream copy is retained solely for provenance.
           rm -rf security-source/upstream
+          # This unused MLM source snapshot is incomplete: its go.mod replaces ../connect
+          # and ../sdk, but those local modules are not included. It is not compiled into
+          # the Android APK. Exclude only this incomplete folder from the scan workspace.
+          rm -rf security-source/third_party/urnetwork-core
       - uses: actions/setup-python@v7
         with:
           python-version: '3.12'
