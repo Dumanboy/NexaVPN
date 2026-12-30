@@ -405,6 +405,15 @@ jobs:
             dist/README.NEXAVPN.md
           if-no-files-found: error
           retention-days: 30
+      - name: Upload a lightweight APK-only artifact for release delivery
+        uses: actions/upload-artifact@v7
+        with:
+          name: NexaVPN-APK-only
+          path: |
+            dist/NexaVPN-universal-release.apk
+            dist/SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 30
 
   security:
     name: MobSF and dependency security review
@@ -420,6 +429,8 @@ jobs:
         run: |
           mkdir -p security-source
           tar -xzf security-input/NexaVPN-complete-source.tar.gz -C security-source
+          # Scan only the actual merged modules; the upstream copy is retained solely for provenance.
+          rm -rf security-source/upstream
       - uses: actions/setup-python@v7
         with:
           python-version: '3.12'
@@ -450,37 +461,34 @@ jobs:
     name: Publish verified NexaVPN APK and source
     runs-on: ubuntu-latest
     needs: [android, security]
-    if: needs.android.outputs.release_signed == 'true' && needs.security.result == 'success'
+    if: needs.android.result == 'success' && needs.security.result == 'success'
     permissions:
       contents: write
     steps:
       - uses: actions/download-artifact@v8
         with:
-          name: NexaVPN-APK-and-complete-source
+          name: NexaVPN-APK-only
           path: dist
       - name: Publish release with upstream credits and binary provenance note
         uses: softprops/action-gh-release@v3
         with:
-          tag_name: v1.0.0
-          target_commitish: ${{ github.sha }}
-          name: 'Based on Bridge by m4hdisa: https://github.com/m4hdisa/Bridge-Android | NexaVPN 1.0.0 — build ${{ github.run_number }}'
+          tag_name: \${{ needs.android.outputs.release_signed == 'true' && 'v1.0.0' || format('v1.0.0-test.{0}', github.run_number) }}
+          target_commitish: \${{ github.sha }}
+          name: 'NexaVPN 1.0.0 — build \${{ github.run_number }}'
+          prerelease: \${{ needs.android.outputs.release_signed != 'true' }}
           body: |
-            # Based on Bridge by m4hdisa: https://github.com/m4hdisa/Bridge-Android
-
             # NexaVPN 1.0.0 — combined Android VPN application
+
+            Based on Bridge by m4hdisa: https://github.com/m4hdisa/Bridge-Android
+            MLM VPN source: https://github.com/mlmvpn/mlmvpn_android
 
             This is a modified version of Bridge and MLM VPN, integrated into one NexaVPN package. It is not the official Bridge app; Bridge is not claimed as original NexaVPN work. The embedded MLM CHAT / Telegram / Media3 messenger is excluded.
 
+            The source build uses pinned MLM and Bridge source revisions. The MLM source repository omits several prebuilt native engine libraries, so CI retrieves the upstream maintainer's official mlmvpn/mlmvpn_android GitHub Release v1.2.49 ARM64 and ARMv7 APK assets. The complete APK files are checked against the SHA-256 digests published by GitHub before native libraries are extracted; libmlmchat.so and libtmessages.49.so are explicitly excluded. These upstream prebuilt libraries are not rebuilt from source in this workflow, so binary provenance limitations are documented in the source archive.
 
-            MLM VPN source: https://github.com/mlmvpn/mlmvpn_android
+            \${{ needs.android.outputs.release_signed == 'true' && 'Signing: signed with the protected NexaVPN release keystore.' || 'TEST BUILD: the configured release keystore was unavailable or invalid, so this APK is signed with the CI debug key. It is for installation/testing only and is not an official release-signed update.' }}
 
-            The source archive includes the pinned VPN and Bridge source trees and integration changes with Messenger source and binaries removed. The MLM source repository omits several prebuilt native engine libraries, so CI retrieves the upstream maintainer's official mlmvpn/mlmvpn_android GitHub Release v1.2.49 ARM64 and ARMv7 APK assets. The complete APK files are checked against the SHA-256 digests published by GitHub before native libraries are extracted; libmlmchat.so and libtmessages.49.so are explicitly excluded. These upstream prebuilt libraries are not rebuilt from source in this workflow, so the binary provenance limitation remains documented in NEXAVPN-MODIFICATIONS.md and the build is not fully source-reproducible.
-
-            The release APK is signed with the NexaVPN release keystore supplied through protected GitHub Actions secrets.
-            This is not the Google Play App Signing key; enroll in Play App Signing when publishing to Google Play.
+            The source archive and full security reports are available in the corresponding GitHub Actions run artifacts.
           files: |
             dist/NexaVPN-universal-release.apk
-            dist/NexaVPN-complete-source.tar.gz
             dist/SHA256SUMS.txt
-            dist/NEXAVPN-MODIFICATIONS.md
-            dist/README.NEXAVPN.md
