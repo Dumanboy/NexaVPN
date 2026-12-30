@@ -25,7 +25,7 @@ if not bridge_gradle.is_file() or "minSdk 24" not in bridge_gradle.read_text():
 for manifest_path in (Path(sys.argv[1]), bridge_manifest):
     sdk=ET.parse(manifest_path).getroot().find("uses-sdk")
     if sdk is None or sdk.get(A+"minSdkVersion")!="24":
-        raise SystemExit(f"FAIL: minSdkVersion must be 29 in {manifest_path}")
+        raise SystemExit(f"FAIL: minSdkVersion must be 24 in {manifest_path}")
 if "android.permission.REQUEST_INSTALL_PACKAGES" in perms: raise SystemExit("FAIL: REQUEST_INSTALL_PACKAGES remains")
 if app.get(A+"usesCleartextTraffic","").lower()!="false": raise SystemExit("FAIL: global cleartext is enabled")
 if app.get(A+"networkSecurityConfig")!="@xml/network_security_config": raise SystemExit("FAIL: loopback-only network config missing")
