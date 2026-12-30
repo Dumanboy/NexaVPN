@@ -589,6 +589,8 @@ the same package, launcher icon and APK. The Bridge standalone updater and secon
 MLM VPN source: https://github.com/mlmvpn/mlmvpn_android
 Bridge Android source: https://github.com/m4hdisa/Bridge-Android
 
+Android compatibility: Android 7.0 (API 24) and later. Free WARP/Aether requires Android 10 (API 29) and later; other supported VPN routes remain available on Android 7–9. The build publishes ARM64, ARMv7 and universal APKs.
+
 VPN lifecycle coordination requests the active engine to stop before the other engine claims Android's
 VPN slot, and refuses a Bridge start if an MLM-owned tunnel remains active after the stop window.
 This derivative is not an official release of either upstream project. It is GPL-derived; retain all
@@ -670,7 +672,8 @@ cat > "$OUTPUT_DIR/sources.lock.json" <<JSON
   "libbox_runtime_namespace": "bg",
   "bridge_native_library_prefix": "libnxb_",
   "application_id": "app.nexavpn.mobile",
-  "version": "1.0.0"
+  "version": "1.0.1",
+  "aether_build_script": {"repository": "https://github.com/CluvexStudio/Aether", "commit": "$AETHER_COMMIT"}
 }
 JSON
 
