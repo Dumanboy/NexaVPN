@@ -472,10 +472,10 @@ jobs:
       - name: Publish release with upstream credits and binary provenance note
         uses: softprops/action-gh-release@v3
         with:
-          tag_name: \${{ needs.android.outputs.release_signed == 'true' && 'v1.0.0' || format('v1.0.0-test.{0}', github.run_number) }}
-          target_commitish: \${{ github.sha }}
-          name: 'NexaVPN 1.0.0 — build \${{ github.run_number }}'
-          prerelease: \${{ needs.android.outputs.release_signed != 'true' }}
+          tag_name: ${{ needs.android.outputs.release_signed == 'true' && 'v1.0.0' || format('v1.0.0-test.{0}', github.run_number) }}
+          target_commitish: ${{ github.sha }}
+          name: 'NexaVPN 1.0.0 — build ${{ github.run_number }}'
+          prerelease: ${{ needs.android.outputs.release_signed != 'true' }}
           body: |
             # NexaVPN 1.0.0 — combined Android VPN application
 
@@ -486,7 +486,7 @@ jobs:
 
             The source build uses pinned MLM and Bridge source revisions. The MLM source repository omits several prebuilt native engine libraries, so CI retrieves the upstream maintainer's official mlmvpn/mlmvpn_android GitHub Release v1.2.49 ARM64 and ARMv7 APK assets. The complete APK files are checked against the SHA-256 digests published by GitHub before native libraries are extracted; libmlmchat.so and libtmessages.49.so are explicitly excluded. These upstream prebuilt libraries are not rebuilt from source in this workflow, so binary provenance limitations are documented in the source archive.
 
-            \${{ needs.android.outputs.release_signed == 'true' && 'Signing: signed with the protected NexaVPN release keystore.' || 'TEST BUILD: the configured release keystore was unavailable or invalid, so this APK is signed with the CI debug key. It is for installation/testing only and is not an official release-signed update.' }}
+            ${{ needs.android.outputs.release_signed == 'true' && 'Signing: signed with the protected NexaVPN release keystore.' || 'TEST BUILD: the configured release keystore was unavailable or invalid, so this APK is signed with the CI debug key. It is for installation/testing only and is not an official release-signed update.' }}
 
             The source archive and full security reports are available in the corresponding GitHub Actions run artifacts.
           files: |
