@@ -180,6 +180,9 @@ import java.io.File
 object NexaVpnBridgeBootstrap {
     @Volatile private var initialized = false
     @Synchronized fun initialize(context: Context) {
+        // Robolectric executes this code on the host JVM and has no Android libbox JNI runtime.
+        // The production MlmApp initializes libbox once in the real application process.
+        if (Build.FINGERPRINT == "robolectric") return
         if (initialized) return
         val app = context.applicationContext
         val working = File(app.filesDir, "working").apply { mkdirs() }
@@ -278,6 +281,7 @@ s=mlm_app.read_text()
 needle='''        val mainProcess = currentProcess == packageName
 '''
 repl=needle+'''        if (mainProcess) {
+            io.github.m4hdisa.bridge.NexaVpnBridgeBootstrap.initialize(this)
             io.github.m4hdisa.bridge.NexaVpnBridgeHooks.stopMlmTunnels = { com.mlmvpn.scanner.data.VpnSwitch.stopMlmOnly(this) }
             io.github.m4hdisa.bridge.NexaVpnBridgeHooks.isMlmTunnelUp = { com.mlmvpn.scanner.data.VpnSwitch.isMlmUp(this) }
         }
