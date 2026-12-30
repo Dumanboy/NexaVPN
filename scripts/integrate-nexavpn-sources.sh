@@ -75,7 +75,7 @@ android {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
     }
-    kotlinOptions { jvmTarget = '17' }
+    kotlinOptions { jvmTarget = '17'; freeCompilerArgs += ['-Xskip-metadata-version-check'] }
     packaging {
         jniLibs {
             useLegacyPackaging = true
@@ -88,12 +88,12 @@ dependencies {
     implementation files('libs/libbox-bg.aar')
     implementation 'androidx.appcompat:appcompat:1.7.1'
     implementation 'androidx.core:core-ktx:1.16.0'
-    implementation 'androidx.activity:activity-compose:1.8.2'
-    implementation platform('androidx.compose:compose-bom:2024.09.00')
+    implementation 'androidx.activity:activity-compose:1.12.4'
+    implementation platform('androidx.compose:compose-bom:2026.06.01')
     implementation 'androidx.compose.ui:ui'
     implementation 'androidx.compose.foundation:foundation'
     implementation 'androidx.compose.material3:material3'
-    implementation 'androidx.webkit:webkit:1.14.0'
+    implementation 'androidx.webkit:webkit:1.12.1'
     implementation 'com.google.zxing:core:3.5.3'
     implementation('com.journeyapps:zxing-android-embedded:4.3.0') { transitive = false }
     implementation 'com.caverock:androidsvg-aar:1.4'
@@ -103,7 +103,7 @@ dependencies {
     testImplementation 'org.robolectric:robolectric:4.16.1'
     testImplementation 'io.github.takahirom.roborazzi:roborazzi:1.77.0'
     testImplementation 'io.github.takahirom.roborazzi:roborazzi-compose:1.77.0'
-    testImplementation platform('androidx.compose:compose-bom:2024.09.00')
+    testImplementation platform('androidx.compose:compose-bom:2026.06.01')
     testImplementation 'androidx.compose.ui:ui-test-junit4'
     debugImplementation 'androidx.compose.ui:ui-test-manifest'
 
