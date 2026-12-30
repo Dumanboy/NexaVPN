@@ -65,6 +65,17 @@ def main() -> None:
     if not (project / "bridge-integration/build.gradle").is_file():
         raise SystemExit("Merged NexaVPN project is missing bridge-integration/build.gradle")
 
+    # QUIC v1 requires AES header-protection as a one-block AES operation
+    # (RFC 9001 section 5.4.4). This is not bulk-data encryption; document and
+    # narrowly suppress MobSF's generic AES-ECB warning at the mandated call.
+    quic_probe = project / "app/src/main/java/com/mlmvpn/scanner/engines/amnezia/QuicCertProbe.kt"
+    replace_once(
+        quic_probe,
+        '        Cipher.getInstance("AES/ECB/NoPadding").apply { init(Cipher.ENCRYPT_MODE, SecretKeySpec(key, "AES")) }.doFinal(sample)',
+        '        Cipher.getInstance("AES/ECB/NoPadding").apply { init(Cipher.ENCRYPT_MODE, SecretKeySpec(key, "AES")) }.doFinal(sample) // nosemgrep: android_kotlin_aes_ecb',
+        "RFC 9001 QUIC header-protection AES exception",
+    )
+
     # Bridge's 2026 Compose BOM selects Compose 1.11.x / Material3 1.4.x.
     # The pinned MLM app still fences Kotlin 2.1.0 and Lifecycle 2.7.0, which
     # makes the merged debug test runtime impossible to resolve. Upgrade the
