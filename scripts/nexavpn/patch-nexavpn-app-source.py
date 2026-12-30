@@ -263,6 +263,10 @@ def main() -> None:
             includeAndroidResources = true
             all {
                 systemProperty 'roborazzi.test.record', 'true'
+                // Robolectric fetches android-all at test runtime outside Gradle's retry/cache.
+                // Use the documented Maven mirror so one Maven Central blip cannot fail every class.
+                systemProperty 'robolectric.dependency.repo.url', 'https://maven.aliyun.com/repository/public'
+                systemProperty 'robolectric.dependency.repo.id', 'public'
             }
         }
     }
