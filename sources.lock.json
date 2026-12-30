@@ -14,5 +14,18 @@
   "version": "1.0.0",
   "bridge_gomobile_runtime_namespace": "bg",
   "mlm_psiphon_gomobile_runtime_namespace": "pg",
-  "bridge_native_library_prefix": "libnxb_"
+  "bridge_native_library_prefix": "libnxb_",
+  "kittoku_softether_control": {
+    "repository": "https://github.com/kittoku/Minimum-VPN-Client-for-SoftEther-VPN",
+    "commit": "289fa2d4afb6ff4de8e597a175b75affd8fb8889",
+    "files": [
+      "app/src/main/java/kittoku/mvc/control/Controller.kt",
+      "app/src/main/java/kittoku/mvc/control/LogWriter.kt",
+      "app/src/main/java/kittoku/mvc/control/NetworkObserver.kt"
+    ],
+    "licenses": [
+      "LICENSE",
+      "SOFTETHER_LICENSE"
+    ]
+  }
 }
