@@ -231,34 +231,23 @@ def main() -> None:
     for path, expected in ((amz, 1), (outline, 1), (psiphon, 2)):
         replace_many(path, ".animateItemPlacement()", ".animateItem()", expected, "Lazy item animation migration")
 
-    # Run Bridge's upstream Robolectric suite in the application module, as upstream CI does.
-    # This gives ActivityScenario, Android resources and the packaged native AAR the same
-    # classpath they have in the real application module.
-    bridge_test_src = project / "bridge-integration/src/test"
-    app_test_dst = project / "app/src/test"
-    if bridge_test_src.is_dir():
-        shutil.copytree(bridge_test_src, app_test_dst, dirs_exist_ok=True)
-        shutil.rmtree(bridge_test_src)
-
-    app_gradle = project / "app/build.gradle"
-    gradle_text = app_gradle.read_text(encoding="utf-8")
-    app_test_deps = (
-        "    testImplementation 'androidx.test:core:1.6.1'\n"
-        "    testImplementation 'androidx.test.ext:junit:1.2.1'\n"
-        "    testImplementation 'org.robolectric:robolectric:4.16.1'\n"
-        "    testImplementation 'io.github.takahirom.roborazzi:roborazzi:1.77.0'\n"
-        "    testImplementation 'io.github.takahirom.roborazzi:roborazzi-compose:1.77.0'\n"
-        "    testImplementation platform('androidx.compose:compose-bom:2026.06.01')\n"
-        "    testImplementation 'androidx.compose.ui:ui-test-junit4'\n"
-        "    debugImplementation 'androidx.compose.ui:ui-test-manifest'\n"
+    # Keep Bridge's tests in their own Android library module. They use internal
+    # Bridge APIs and the module's libbox AAR; copying them into :app breaks Kotlin
+    # friend visibility and removes the AAR's generated supertypes from the test classpath.
+    bridge_gradle = project / "bridge-integration/build.gradle"
+    bridge_gradle_text = bridge_gradle.read_text(encoding="utf-8")
+    bridge_test_deps = (
+        "    testImplementation 'androidx.test:core:1.6.1'\\n"
+        "    testImplementation 'androidx.test.ext:junit:1.2.1'\\n"
     )
-    if "testImplementation 'org.robolectric:robolectric:4.16.1'" not in gradle_text:
-        anchor = "dependencies {\n"
-        if gradle_text.count(anchor) != 1:
-            raise SystemExit("Cannot locate app dependency block for Bridge test dependencies")
-        gradle_text = gradle_text.replace(anchor, anchor + app_test_deps, 1)
+    for dependency in bridge_test_deps.splitlines(keepends=True):
+        if dependency.strip() and dependency.strip() not in bridge_gradle_text:
+            anchor = "    testImplementation 'junit:junit:4.13.2'\\n"
+            if bridge_gradle_text.count(anchor) != 1:
+                raise SystemExit("Cannot locate Bridge test dependency anchor")
+            bridge_gradle_text = bridge_gradle_text.replace(anchor, anchor + dependency, 1)
 
-    add_test_options = """    testOptions {
+    bridge_test_options = """    testOptions {
         unitTests {
             includeAndroidResources = true
             all {
@@ -267,12 +256,12 @@ def main() -> None:
         }
     }
 """
-    if "testOptions {" not in gradle_text:
-        anchor = "android {\n"
-        if gradle_text.count(anchor) != 1:
-            raise SystemExit("Cannot locate android block for Robolectric test options")
-        gradle_text = gradle_text.replace(anchor, anchor + add_test_options, 1)
-    app_gradle.write_text(gradle_text, encoding="utf-8")
+    if "unitTests {\\n            includeAndroidResources = true" not in bridge_gradle_text:
+        anchor = "android {\\n"
+        if bridge_gradle_text.count(anchor) != 1:
+            raise SystemExit("Cannot locate Bridge Android block for Robolectric options")
+        bridge_gradle_text = bridge_gradle_text.replace(anchor, anchor + bridge_test_options, 1)
+    bridge_gradle.write_text(bridge_gradle_text, encoding="utf-8")
 
     # Restore the missing Kittoku SoftEther MVC control layer from its immutable source commit.
     control_src = kittoku / "app/src/main/java/kittoku/mvc/control"
