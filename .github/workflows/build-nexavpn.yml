@@ -57,10 +57,10 @@ jobs:
             -tags with_gvisor,with_quic,with_wireguard,with_utls,with_clash_api,badlinkname,tfogo_checklinkname0 \
             ./experimental/libbox
           test -s libbox.aar
-      - name: Isolate libbox's Go runtime from Xray's go.Seq and libgojni
+      - name: Isolate libbox's Go runtime and JNI symbols from Xray
         run: |
           mkdir -p scripts/nexavpn
-          bash scripts/nexavpn/repackage-gomobile-aar.sh sing-box/libbox.aar bg
+          python3 scripts/nexavpn/repackage-libbox-aar.py sing-box/libbox.aar
           mv sing-box/libbox-bg.aar dist-libbox-bg.aar
           test -s dist-libbox-bg.aar
       - uses: actions/upload-artifact@v7
