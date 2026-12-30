@@ -68,7 +68,7 @@ android {
     namespace 'io.github.m4hdisa.bridge'
     compileSdk 36
     defaultConfig {
-        minSdk 24
+        minSdk 29
         testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
         consumerProguardFiles 'consumer-rules.pro'
         buildConfigField 'int', 'VERSION_CODE', '52'
