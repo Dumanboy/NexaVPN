@@ -11,7 +11,7 @@ permissions:
 
 concurrency:
   group: nexavpn-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 env:
   MLM_COMMIT: fa64b25dd61237a3f6738f1494deb20cf756eee7
@@ -391,7 +391,7 @@ jobs:
       - name: Package complete combined source tree and provenance
         run: |
           tar -czf dist/NexaVPN-complete-source.tar.gz -C build/NexaVPN \
-            --exclude=.git --exclude=.gradle --exclude='*/build' --exclude='app/build' .
+            --exclude=.git --exclude=.gradle --exclude=upstream --exclude='*/build' --exclude='app/build' .
           cp build/NexaVPN/NEXAVPN-MODIFICATIONS.md dist/
           cp build/NexaVPN/README.NEXAVPN.md dist/
       - uses: actions/upload-artifact@v7
@@ -440,7 +440,7 @@ jobs:
           mobsfscan --type android --sarif -o mobsfscan.sarif security-source
       - uses: actions/setup-go@v7
         with:
-          go-version: '1.26.12'
+          go-version: '1.27.3'
           cache: false
       - name: OSV dependency vulnerability scan
         run: |
