@@ -11,7 +11,7 @@ permissions:
 
 concurrency:
   group: nexavpn-${{ github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 env:
   MLM_COMMIT: fa64b25dd61237a3f6738f1494deb20cf756eee7
