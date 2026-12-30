@@ -18,6 +18,7 @@ env:
   BRIDGE_COMMIT: ff5f763169dd8e40029d47a37e4661fd29d884f4
   SING_BOX_VERSION: 1.14.4
   RADIANCE_COMMIT: 2a209d3
+  AETHER_COMMIT: 7c37ea50b6c6e729772a449b53c22b53cbc03511
 
 jobs:
   libbox:
@@ -78,6 +79,11 @@ jobs:
           repository: m4hdisa/Bridge-Android
           ref: ff5f763169dd8e40029d47a37e4661fd29d884f4
           path: bridge-source
+      - uses: actions/checkout@v7
+        with:
+          repository: CluvexStudio/Aether
+          ref: ${{ env.AETHER_COMMIT }}
+          path: aether-source
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
@@ -87,7 +93,7 @@ jobs:
           node-version: '22'
       - uses: actions/setup-go@v7
         with:
-          go-version: '1.26.10'
+          go-version: '1.27.3'
           cache: false
       - uses: nttld/setup-ndk@v1
         id: ndk
@@ -100,6 +106,42 @@ jobs:
         run: |
           bash .github/get-xray.sh
           bash .github/get-aether.sh
+          # Rebuild Psiphon from the pinned Aether build script and source commit.
+          # The upstream release's ARM64 Psiphon executable is 4 KB PT_LOAD-aligned;
+          # rebuilding with the NDK linker flags makes it compatible with 16 KB devices.
+          PSIPHON_BUILD="$RUNNER_TEMP/psiphon-build-16kb.sh"
+          cp ../aether-source/psiphon-build.sh "$PSIPHON_BUILD"
+          python3 - "$PSIPHON_BUILD" <<'PY'
+import pathlib, sys
+p=pathlib.Path(sys.argv[1])
+s=p.read_text()
+old='go build -buildmode=pie -trimpath -ldflags "-s -w -checklinkname=0" -o'
+new='go build -buildmode=pie -trimpath -ldflags "-s -w -checklinkname=0 -extldflags=-Wl,-z,max-page-size=16384,-z,common-page-size=16384" -o'
+if old not in s: raise SystemExit("Psiphon build command changed; refusing an unverified patch")
+p.write_text(s.replace(old,new,1))
+PY
+          export CC="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android29-clang"
+          PSIPHON_OUT="$RUNNER_TEMP/psiphon-arm64"
+          bash "$PSIPHON_BUILD" android arm64 "$PSIPHON_OUT" "" "$PWD/app/src/main/assets/licenses"
+          test -s "$PSIPHON_OUT/psiphon-tunnel-core"
+          install -m 755 "$PSIPHON_OUT/psiphon-tunnel-core" app/src/main/jniLibs/arm64-v8a/libpsiphon.so
+          python3 - app/src/main/jniLibs/arm64-v8a/libpsiphon.so <<'PY'
+import pathlib, subprocess, sys
+p=pathlib.Path(sys.argv[1])
+header=subprocess.check_output(["readelf","-h",str(p)],text=True)
+if "DYN" not in next((x for x in header.splitlines() if "Type:" in x),""):
+    raise SystemExit("Psiphon ARM64 output is not PIE (ET_DYN)")
+program=subprocess.check_output(["readelf","-lW",str(p)],text=True)
+aligns=[int(x.split()[-1],0) for x in program.splitlines() if x.lstrip().startswith("LOAD")]
+if not aligns or min(aligns)<16384:
+    raise SystemExit(f"Psiphon ARM64 PT_LOAD alignment is below 16 KB: {aligns}")
+print("PASS: Psiphon ARM64 is PIE and all PT_LOAD segments are 16 KB aligned.")
+PY
+          export CC="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/armv7a-linux-androideabi29-clang"
+          PSIPHON_OUT="$RUNNER_TEMP/psiphon-armv7"
+          bash "$PSIPHON_BUILD" android arm "$PSIPHON_OUT" "7" "$PWD/app/src/main/assets/licenses"
+          test -s "$PSIPHON_OUT/psiphon-tunnel-core"
+          install -m 755 "$PSIPHON_OUT/psiphon-tunnel-core" app/src/main/jniLibs/armeabi-v7a/libpsiphon.so
           bash .github/get-fox.sh
           bash .github/get-free.sh
           mkdir -p app/src/main/assets/rules app/build/rules
@@ -379,15 +421,53 @@ jobs:
           # parallel previously exhausted the 3 GiB heap during Compose IR lowering.
           ./gradlew --no-daemon --max-workers=1 -Pkotlin.compiler.execution.strategy=in-process "$SIGNING_FLAG" :app:testDebugUnitTest :bridge-integration:testDebugUnitTest
           ./gradlew --no-daemon --max-workers=1 -Pkotlin.compiler.execution.strategy=in-process "$SIGNING_FLAG" :app:assembleRelease
-      - name: Verify the one APK and create checksums
+      - name: Verify universal and device-specific APKs
         run: |
+          set -euo pipefail
           mkdir -p dist
-          APK="$(find build/NexaVPN/app/build/outputs/apk/release -type f -name '*universal*release.apk' | head -n 1)"
-          if [ -z "$APK" ]; then APK="$(find build/NexaVPN/app/build/outputs/apk/release -type f -name '*.apk' | head -n 1)"; fi
-          test -s "$APK"
-          cp "$APK" dist/NexaVPN-universal-release.apk
-          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose dist/NexaVPN-universal-release.apk
-          sha256sum dist/NexaVPN-universal-release.apk | tee dist/SHA256SUMS.txt
+          APK_DIR="build/NexaVPN/app/build/outputs/apk/release"
+          UNIVERSAL="$(find "$APK_DIR" -type f -name '*universal*release.apk' -print -quit)"
+          ARM64="$(find "$APK_DIR" -type f -name '*arm64-v8a*release.apk' -print -quit)"
+          ARM32="$(find "$APK_DIR" -type f -name '*armeabi-v7a*release.apk' -print -quit)"
+          for candidate in "$UNIVERSAL" "$ARM64" "$ARM32"; do
+            test -n "$candidate" && test -s "$candidate"
+          done
+          cp "$UNIVERSAL" dist/NexaVPN-universal-release.apk
+          cp "$ARM64" dist/NexaVPN-arm64-v8a.apk
+          cp "$ARM32" dist/NexaVPN-armeabi-v7a.apk
+          AAPT="$ANDROID_HOME/build-tools/36.0.0/aapt"
+          for apk in dist/*.apk; do
+            "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose "$apk"
+            BADGING="$("$AAPT" dump badging "$apk")"
+            grep -q "package: name='app.nexavpn.mobile'.*versionCode='83'.*versionName='1.0.1'" <<< "$BADGING"
+            grep -q "sdkVersion:'24'" <<< "$BADGING"
+            grep -q "targetSdkVersion:'36'" <<< "$BADGING"
+          done
+          grep -q "arm64-v8a" <( "$AAPT" dump badging dist/NexaVPN-universal-release.apk )
+          grep -q "armeabi-v7a" <( "$AAPT" dump badging dist/NexaVPN-universal-release.apk )
+          # Audit every ARM64 native library: all PT_LOAD segments must be 16 KB aligned.
+          AUDIT_DIR="$RUNNER_TEMP/nexavpn-apk-audit"
+          mkdir -p "$AUDIT_DIR"
+          unzip -o -q dist/NexaVPN-universal-release.apk 'lib/arm64-v8a/*.so' -d "$AUDIT_DIR"
+          python3 - "$AUDIT_DIR/lib/arm64-v8a" <<'PY'
+import pathlib, subprocess, sys
+root=pathlib.Path(sys.argv[1])
+libs=sorted(root.glob("*.so"))
+if not libs: raise SystemExit("No ARM64 native libraries were packaged")
+bad=[]
+for lib in libs:
+    out=subprocess.check_output(["readelf","-lW",str(lib)],text=True)
+    aligns=[int(line.split()[-1],0) for line in out.splitlines() if line.lstrip().startswith("LOAD")]
+    if not aligns or min(aligns)<16384:
+        bad.append((lib.name,aligns))
+if bad:
+    raise SystemExit("16 KB ELF alignment failed: "+repr(bad))
+print(f"PASS: {len(libs)} ARM64 native libraries are 16 KB ELF aligned.")
+PY
+          for apk in dist/*.apk; do
+            "$ANDROID_HOME/build-tools/36.0.0/zipalign" -c -v 4 "$apk"
+          done
+          sha256sum dist/*.apk | tee dist/SHA256SUMS.txt
       - name: Package complete combined source tree and provenance
         run: |
           tar -czf dist/NexaVPN-complete-source.tar.gz -C build/NexaVPN \
@@ -399,6 +479,8 @@ jobs:
           name: NexaVPN-APK-and-complete-source
           path: |
             dist/NexaVPN-universal-release.apk
+            dist/NexaVPN-arm64-v8a.apk
+            dist/NexaVPN-armeabi-v7a.apk
             dist/NexaVPN-complete-source.tar.gz
             dist/SHA256SUMS.txt
             dist/NEXAVPN-MODIFICATIONS.md
@@ -411,6 +493,8 @@ jobs:
           name: NexaVPN-APK-only
           path: |
             dist/NexaVPN-universal-release.apk
+            dist/NexaVPN-arm64-v8a.apk
+            dist/NexaVPN-armeabi-v7a.apk
             dist/SHA256SUMS.txt
           if-no-files-found: error
           retention-days: 30
@@ -441,7 +525,34 @@ jobs:
       - name: MobSF static source analysis
         run: |
           python -m pip install --disable-pip-version-check mobsfscan
+          set +e
           mobsfscan --type android --sarif -o mobsfscan.sarif security-source
+          scan_status=$?
+          set -e
+          python3 - mobsfscan.sarif "$scan_status" <<'PY'
+import json, pathlib, sys
+path=pathlib.Path(sys.argv[1])
+scan_status=int(sys.argv[2])
+if not path.is_file(): raise SystemExit("MobSF did not produce SARIF output")
+data=json.loads(path.read_text())
+results=[result for run in data.get("runs",[]) for result in run.get("results",[])]
+errors=[r for r in results if r.get("level")=="error"]
+allowed="android_manifest_insecure_minsdk_error"
+unexpected=[r for r in errors if r.get("ruleId")!=allowed]
+if unexpected:
+    raise SystemExit("MobSF error-level findings outside the documented API 24 compatibility waiver: "+
+                     ", ".join(sorted({r.get("ruleId","<unknown>") for r in unexpected})))
+waived=[r for r in errors if r.get("ruleId")==allowed]
+pathlib.Path("mobsfscan-policy-waivers.txt").write_text(
+    "API 24 compatibility waiver: android_manifest_insecure_minsdk_error\n"
+    "Reason: NexaVPN follows both pinned upstream Android projects' minSdk 24 baseline (Android 7.0).\n"
+    "The app's Aether/Free WARP route remains gated by its upstream Android 10 minimum.\n"
+    f"Occurrences: {len(waived)}\n"
+    "All other MobSF error-level findings remain build blockers.\n")
+if scan_status!=0 and not waived:
+    raise SystemExit(f"MobSF exited {scan_status} without an allowed API 24 finding; treating as scanner failure")
+print(f"MobSF results={len(results)}, waived API-minimum findings={len(waived)}, unexpected errors=0")
+PY
       - uses: actions/setup-go@v7
         with:
           go-version: '1.27.3'
@@ -457,6 +568,7 @@ jobs:
           name: NexaVPN-security-reports
           path: |
             mobsfscan.sarif
+            mobsfscan-policy-waivers.txt
             osv-results.json
           if-no-files-found: warn
           retention-days: 30
@@ -476,23 +588,27 @@ jobs:
       - name: Publish release with upstream credits and binary provenance note
         uses: softprops/action-gh-release@v3
         with:
-          tag_name: ${{ needs.android.outputs.release_signed == 'true' && 'v1.0.0' || format('v1.0.0-test.{0}', github.run_number) }}
+          tag_name: ${{ needs.android.outputs.release_signed == 'true' && 'v1.0.1' || format('v1.0.1-test.{0}', github.run_number) }}
           target_commitish: ${{ github.sha }}
-          name: 'NexaVPN 1.0.0 — build ${{ github.run_number }}'
+          name: 'NexaVPN 1.0.1 — build ${{ github.run_number }}'
           prerelease: ${{ needs.android.outputs.release_signed != 'true' }}
           body: |
-            # NexaVPN 1.0.0 — combined Android VPN application
+            # NexaVPN 1.0.1 — combined Android VPN application
 
             Based on Bridge by m4hdisa: https://github.com/m4hdisa/Bridge-Android
             MLM VPN source: https://github.com/mlmvpn/mlmvpn_android
 
             This is a modified version of Bridge and MLM VPN, integrated into one NexaVPN package. It is not the official Bridge app; Bridge is not claimed as original NexaVPN work. The embedded MLM CHAT / Telegram / Media3 messenger is excluded.
 
-            The source build uses pinned MLM and Bridge source revisions. The MLM source repository omits several prebuilt native engine libraries, so CI retrieves the upstream maintainer's official mlmvpn/mlmvpn_android GitHub Release v1.2.49 ARM64 and ARMv7 APK assets. The complete APK files are checked against the SHA-256 digests published by GitHub before native libraries are extracted; libmlmchat.so and libtmessages.49.so are explicitly excluded. These upstream prebuilt libraries are not rebuilt from source in this workflow, so binary provenance limitations are documented in the source archive.
+            Compatibility: minSdk 24 (Android 7.0), targetSdk 36, ARM64 and ARMv7 device APKs plus a universal APK. Free WARP/Aether remains Android 10+ as required by its upstream implementation. ARM64 native ELF segments are checked for 16 KB page alignment before publication.
+            
+            The source build uses pinned MLM, Bridge and Aether source revisions. The MLM source repository omits several prebuilt native engine libraries, so CI retrieves the upstream maintainer's official mlmvpn/mlmvpn_android GitHub Release v1.2.49 ARM64 and ARMv7 APK assets. The complete APK files are checked against SHA-256 digests before native libraries are extracted; libmlmchat.so and libtmessages.49.so are explicitly excluded. The Aether executable comes from its pinned official release, while Psiphon is rebuilt from its pinned source with 16 KB ELF alignment.
 
             ${{ needs.android.outputs.release_signed == 'true' && 'Signing: signed with the protected NexaVPN release keystore.' || 'TEST BUILD: the configured release keystore was unavailable or invalid, so this APK is signed with the CI debug key. It is for installation/testing only and is not an official release-signed update.' }}
 
             The source archive and full security reports are available in the corresponding GitHub Actions run artifacts.
           files: |
             dist/NexaVPN-universal-release.apk
+            dist/NexaVPN-arm64-v8a.apk
+            dist/NexaVPN-armeabi-v7a.apk
             dist/SHA256SUMS.txt
