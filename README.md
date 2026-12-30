@@ -20,4 +20,4 @@ The ZIP is a source/workflow patch, not an APK. GitHub Actions must complete suc
 
 The current Android APK intentionally excludes the embedded MLM CHAT / Telegram / Media3 messenger, its Rust chat core, Messenger-only widgets, services and native libraries. The MLM VPN app, its VPN engines and the integrated Bridge Mode remain included. Messenger, iOS, desktop and web builds are deferred to a later phase.
 
-The initial APK version is `1.0.0`. The updater checks releases in this NexaVPN repository; when a future app version is prepared, increment the Android version and update the release tag in the workflow together.
+The current APK version is `1.0.1` (versionCode `83`). The app minimum is Android 7.0 / API 24; Aether Free WARP remains Android 10 / API 29+. The updater checks releases in this NexaVPN repository; when a future app version is prepared, increment the Android version and update the release tag in the workflow together.
