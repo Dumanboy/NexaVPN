@@ -187,7 +187,8 @@ object NexaVpnBridgeBootstrap {
             it.basePath = app.filesDir.path
             it.workingPath = working.path
             it.tempPath = app.cacheDir.path
-            it.fixAndroidStack = Build.VERSION.SDK_INT == Build.VERSION_CODES.N ||
+            it.fixAndroidStack = BuildConfig.DEBUG ||
+                Build.VERSION.SDK_INT == Build.VERSION_CODES.N ||
                 Build.VERSION.SDK_INT == Build.VERSION_CODES.N_MR1 || Build.VERSION.SDK_INT >= Build.VERSION_CODES.P
             it.logMaxLines = 3000
             it.debug = BuildConfig.DEBUG
@@ -212,6 +213,8 @@ import sys, xml.etree.ElementTree as ET
 p=sys.argv[1]
 A='{http://schemas.android.com/apk/res/android}'
 T='{http://schemas.android.com/tools}'
+ET.register_namespace('android','http://schemas.android.com/apk/res/android')
+ET.register_namespace('tools','http://schemas.android.com/tools')
 tree=ET.parse(p)
 for provider in tree.getroot().iter('provider'):
     if provider.get(A+'name','').endswith('FileProvider'):
