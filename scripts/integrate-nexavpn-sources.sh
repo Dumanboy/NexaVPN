@@ -412,7 +412,7 @@ s=s.replace('''    companion object {
         }
 
         const val ACTION_STOP''',1)
-if 'NexaVpnBridgeBootstrap.initialize(this)' not in s or 'fun stopForNexaVpn(' not in s or 'stopMlmOnly(this)' not in s:
+if 'NexaVpnBridgeBootstrap.initialize(this)' not in s or 'fun stopForNexaVpn(' not in s or 'NexaVpnBridgeHooks.stopMlmTunnels?.invoke()' not in s or 'NexaVpnBridgeHooks.isMlmTunnelUp?.invoke()' not in s:
     raise SystemExit('Bridge VPN service lifecycle gate did not apply')
 bridge_service.write_text(s)
 
