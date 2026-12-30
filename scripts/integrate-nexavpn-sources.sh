@@ -425,13 +425,25 @@ s=s.replace('''        super.onCreate(savedInstanceState)
 s=s.replace('            model.checkForUpdate()\n','            // NexaVPN controls releases; the standalone Bridge updater is disabled in this derivative.\n')
 bridge_activity.write_text(s)
 
-# Show mandatory Bridge and MLM source attributions in the in-app About > Licences sheet.
+# Keep Bridge's required attribution at the same prominence as the NexaVPN product name.
 s=bridge_screens.read_text()
+credits_anchor='''                SettingsSheet.Credits -> {
+                    Text(stringResource(R.string.version, BuildConfig.VERSION_NAME), style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(bottom = 8.dp))
+'''
+credits_replacement='''                SettingsSheet.Credits -> {
+                    Text(
+                        "Based on Bridge by m4hdisa: https://github.com/m4hdisa/Bridge-Android",
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                        modifier = Modifier.padding(bottom = 16.dp)
+                    )
+                    Text(stringResource(R.string.version, BuildConfig.VERSION_NAME), style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(bottom = 8.dp))
+'''
+if credits_anchor not in s: raise SystemExit('Could not locate Bridge credits sheet heading')
+s=s.replace(credits_anchor,credits_replacement,1)
 needle='''                    Text(stringResource(R.string.credits), style = MaterialTheme.typography.bodySmall)
 '''
-repl=needle+'''                    Spacer(Modifier.height(12.dp))
-                    Text("Based on Bridge by m4hdisa: https://github.com/m4hdisa/Bridge-Android", style = MaterialTheme.typography.bodySmall)
-                    Spacer(Modifier.height(6.dp))
+repl=needle+'''                    Spacer(Modifier.height(6.dp))
                     Text("MLM VPN source: https://github.com/mlmvpn/mlmvpn_android", style = MaterialTheme.typography.bodySmall)
 '''
 if needle not in s: raise SystemExit('Could not locate Bridge credits sheet content')
@@ -552,13 +564,14 @@ cp "$MLM_SOURCE/LICENSE" "$OUTPUT_DIR/legal/MLM-GPL-3.0.txt"
 [[ ! -f "$REPO_ROOT/legal/NOTICE.md" ]] || cp "$REPO_ROOT/legal/NOTICE.md" "$OUTPUT_DIR/legal/NexaVPN-NOTICE.md"
 
 cat > "$OUTPUT_DIR/README.NEXAVPN.md" <<'MD'
+# Based on Bridge by m4hdisa: https://github.com/m4hdisa/Bridge-Android
+
 # NexaVPN — merged Android application
 
-This combined Android app is based on the exact pinned source commits recorded in `sources.lock.json`.
+This combined Android app is a modified version of Bridge and MLM VPN, integrated into one NexaVPN package.
+It is not the official Bridge app, and Bridge is not claimed as original NexaVPN work.
 MLM VPN remains the primary application; Bridge Android is included as an embedded Bridge Mode feature in
 the same package, launcher icon and APK. The Bridge standalone updater and second launcher entry are removed.
-
-**Based on Bridge by m4hdisa: https://github.com/m4hdisa/Bridge-Android**
 
 MLM VPN source: https://github.com/mlmvpn/mlmvpn_android
 Bridge Android source: https://github.com/m4hdisa/Bridge-Android
