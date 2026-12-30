@@ -232,6 +232,38 @@ s=s.replace('applicationId "com.mlmvpn.scanner"','applicationId "app.nexavpn.mob
 s=s.replace('versionCode 81','versionCode 82')
 s=s.replace('versionName "1.2.45"','versionName "1.0.0"')
 s=s.replace('"mlmvpn-${variant.versionName}-${abi ?: \'universal\'}-${variant.buildType.name}.apk"','"nexavpn-${variant.versionName}-${abi ?: \'universal\'}-${variant.buildType.name}.apk"')
+
+# Configure a real protected NexaVPN signing key when CI supplies it. Without all four
+# secrets the workflow deliberately falls back to the upstream debug/test signing path.
+if "nexavpnRelease" not in s:
+    signing = """
+    signingConfigs {
+        if (project.hasProperty('nexavpnReleaseSign')) {
+            nexavpnRelease {
+                storeFile file(System.getenv('NEXAVPN_KEYSTORE_PATH'))
+                storePassword System.getenv('NEXAVPN_KEYSTORE_PASSWORD')
+                keyAlias System.getenv('NEXAVPN_KEY_ALIAS')
+                keyPassword System.getenv('NEXAVPN_KEY_PASSWORD')
+            }
+        }
+    }
+
+"""
+    if "android {\n" not in s:
+        raise SystemExit('Could not locate android block for NexaVPN release signing')
+    s=s.replace("android {\n", "android {\n"+signing, 1)
+    debug_sign = """            if (project.hasProperty('mlmTestSign')) {
+                signingConfig signingConfigs.debug
+            }"""
+    release_sign = """            if (project.hasProperty('nexavpnReleaseSign')) {
+                signingConfig signingConfigs.nexavpnRelease
+            } else if (project.hasProperty('mlmTestSign')) {
+                signingConfig signingConfigs.debug
+            }"""
+    if s.count(debug_sign) != 1:
+        raise SystemExit('Could not locate exact release signing fallback block')
+    s=s.replace(debug_sign, release_sign, 1)
+
 if "implementation project(':bridge-integration')" not in s:
     s=s.replace('dependencies {','dependencies {\n    implementation project(\':bridge-integration\')',1)
 app_gradle.write_text(s)
