@@ -325,7 +325,7 @@ jobs:
         run: |
           python3 scripts/security/prepare-android-security.py build/NexaVPN
           python3 scripts/security/audit-android-manifest.py build/NexaVPN/app/src/main/AndroidManifest.xml build/NexaVPN/app/build.gradle
-      - name: Prepare protected release signing (or test-only fallback)
+      - name: Validate release signing credentials (or use test-only fallback)
         id: signing
         env:
           NEXAVPN_KEYSTORE_BASE64: ${{ secrets.NEXAVPN_KEYSTORE_BASE64 }}
@@ -333,13 +333,32 @@ jobs:
           NEXAVPN_KEY_ALIAS: ${{ secrets.NEXAVPN_KEY_ALIAS }}
           NEXAVPN_KEY_PASSWORD: ${{ secrets.NEXAVPN_KEY_PASSWORD }}
         run: |
+          set +x
+          RELEASE_KEY="$RUNNER_TEMP/nexavpn-release.jks"
+          PROBE_DIR="$RUNNER_TEMP/nexavpn-signing-probe"
+          PROBE_JAR="$RUNNER_TEMP/nexavpn-signing-probe.jar"
+          SIGNED_PROBE="$RUNNER_TEMP/nexavpn-signing-probe-signed.jar"
+          release_ok=false
+
           if [ -n "$NEXAVPN_KEYSTORE_BASE64" ] && [ -n "$NEXAVPN_KEYSTORE_PASSWORD" ] && [ -n "$NEXAVPN_KEY_ALIAS" ] && [ -n "$NEXAVPN_KEY_PASSWORD" ]; then
-            echo "$NEXAVPN_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/nexavpn-release.jks"
-            test -s "$RUNNER_TEMP/nexavpn-release.jks"
+            if printf '%s' "$NEXAVPN_KEYSTORE_BASE64" | base64 --decode > "$RELEASE_KEY" 2>/dev/null && [ -s "$RELEASE_KEY" ]; then
+              mkdir -p "$PROBE_DIR"
+              printf 'NexaVPN signing validation probe\n' > "$PROBE_DIR/probe.txt"
+              jar --create --file "$PROBE_JAR" -C "$PROBE_DIR" probe.txt
+              if keytool -list -keystore "$RELEASE_KEY" -storepass "$NEXAVPN_KEYSTORE_PASSWORD" -alias "$NEXAVPN_KEY_ALIAS" >/dev/null 2>&1 &&
+                 jarsigner -keystore "$RELEASE_KEY" -storepass "$NEXAVPN_KEYSTORE_PASSWORD" -keypass "$NEXAVPN_KEY_PASSWORD" -signedjar "$SIGNED_PROBE" "$PROBE_JAR" "$NEXAVPN_KEY_ALIAS" >/dev/null 2>&1; then
+                release_ok=true
+              fi
+            fi
+          fi
+
+          if [ "$release_ok" = true ]; then
             echo "release_signed=true" >> "$GITHUB_OUTPUT"
+            echo "Validated NexaVPN release keystore, store password, alias and private-key password."
           else
+            rm -f "$RELEASE_KEY" "$SIGNED_PROBE"
             echo "release_signed=false" >> "$GITHUB_OUTPUT"
-            echo "::warning::No release key configured; this is a debug-signed test build only."
+            echo "::warning::NexaVPN release signing credentials are missing or invalid. Continuing with a debug-signed test APK; no public release will be published."
           fi
       - name: Test and build NexaVPN
         working-directory: build/NexaVPN
