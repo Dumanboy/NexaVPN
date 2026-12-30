@@ -8,7 +8,8 @@ gradle=root/"app/build.gradle"
 manifest=root/"app/src/main/AndroidManifest.xml"
 updater=root/"app/src/main/java/com/mlmvpn/scanner/update/UpdateChecker.kt"
 netsec=root/"bridge-integration/src/main/res/xml/network_security_config.xml"
-for p in (gradle,manifest,updater,netsec):
+bridge_manifest=root/"bridge-integration/src/main/AndroidManifest.xml"
+for p in (gradle,manifest,updater,netsec,bridge_manifest):
     if not p.is_file(): raise SystemExit(f"required file missing: {p}")
 
 g=gradle.read_text()
@@ -52,7 +53,25 @@ app=apps[0]
 app.set(A+"usesCleartextTraffic","false")
 app.set(A+"networkSecurityConfig","@xml/network_security_config")
 app.set(A+"allowBackup","false")
+
+# Prevent exported activities from being reparented into an attacker-controlled task.
+# An empty taskAffinity is the Android-recommended mitigation for StrandHogg task hijacking.
+hardened=0
+for activity in mr.iter("activity"):
+    if activity.get(A+"exported","").lower()=="true":
+        activity.set(A+"taskAffinity","")
+        hardened+=1
 tree.write(manifest,encoding="utf-8",xml_declaration=True)
+
+bridge_tree=ET.parse(bridge_manifest)
+bridge_root=bridge_tree.getroot()
+for activity in bridge_root.iter("activity"):
+    if activity.get(A+"exported","").lower()=="true":
+        activity.set(A+"taskAffinity","")
+        hardened+=1
+bridge_tree.write(bridge_manifest,encoding="utf-8",xml_declaration=True)
+if hardened==0:
+    raise SystemExit("no exported activities received taskAffinity hardening")
 xml_dir=root/"app/src/main/res/xml"; xml_dir.mkdir(parents=True,exist_ok=True)
 (xml_dir/"network_security_config.xml").write_bytes(netsec.read_bytes())
 
@@ -79,4 +98,4 @@ replacement='''    suspend fun downloadAndInstall(
     }
 '''
 updater.write_text(s[:start]+replacement+s[end:])
-print("NEXAVPN_ANDROID_SECURITY_BASELINE_APPLIED")
+print(f"NEXAVPN_ANDROID_SECURITY_BASELINE_APPLIED; exported activities hardened={hardened}")
