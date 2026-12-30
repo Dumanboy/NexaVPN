@@ -1,4 +1,8 @@
+# Based on Bridge by m4hdisa: https://github.com/m4hdisa/Bridge-Android
+
 # NexaVPN no-messenger Android build patch
+
+This NexaVPN build is modified from Bridge and MLM VPN; it is not the official Bridge app. Bridge is not claimed as original NexaVPN work.
 
 This patch prepares the `integration/full-source-merge` GitHub Actions workflow to build a single Android APK with MLM VPN and Bridge while excluding the embedded MLM CHAT / Telegram / Media3 messenger, its Rust chat core, Messenger widgets/services, and Messenger JNI libraries.
 
