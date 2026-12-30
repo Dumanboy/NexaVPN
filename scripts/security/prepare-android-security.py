@@ -9,13 +9,23 @@ manifest=root/"app/src/main/AndroidManifest.xml"
 updater=root/"app/src/main/java/com/mlmvpn/scanner/update/UpdateChecker.kt"
 netsec=root/"bridge-integration/src/main/res/xml/network_security_config.xml"
 bridge_manifest=root/"bridge-integration/src/main/AndroidManifest.xml"
-for p in (gradle,manifest,updater,netsec,bridge_manifest):
+bridge_gradle=root/"bridge-integration/build.gradle"
+for p in (gradle,manifest,updater,netsec,bridge_manifest,bridge_gradle):
     if not p.is_file(): raise SystemExit(f"required file missing: {p}")
 
 g=gradle.read_text()
 g,n=re.subn(r"(?m)^\s*targetSdk\s+34\s*$","        targetSdk 36",g,count=1)
 if n!=1 and not re.search(r"(?m)^\s*targetSdk\s+36\s*$",g):
     raise SystemExit("could not safely set targetSdk 36")
+g,n=re.subn(r"(?m)^\s*minSdk\s+24\s*$","        minSdk 29",g,count=1)
+if n!=1 and not re.search(r"(?m)^\s*minSdk\s+29\s*$",g):
+    raise SystemExit("could not safely set app minSdk 29")
+
+bg=bridge_gradle.read_text()
+bg,n=re.subn(r"(?m)^\s*minSdk\s+24\s*$","        minSdk 29",bg,count=1)
+if n!=1 and not re.search(r"(?m)^\s*minSdk\s+29\s*$",bg):
+    raise SystemExit("could not safely set Bridge minSdk 29")
+bridge_gradle.write_text(bg)
 if "// NexaVPN release signing" not in g:
     block=r'''
 // NexaVPN release signing: requires protected CI keystore secrets.
@@ -45,12 +55,12 @@ ET.register_namespace("android","http://schemas.android.com/apk/res/android")
 ET.register_namespace("tools","http://schemas.android.com/tools")
 tree=ET.parse(manifest); mr=tree.getroot()
 # MobSF scans source manifests without reading Gradle's android.defaultConfig.
-# Declare the same SDK values here so its task-hijacking rules do not assume API 26.
+# Declare the same SDK values here so MobSF can verify the supported Android floor.
 uses_sdk=mr.find("uses-sdk")
 if uses_sdk is None:
     uses_sdk=ET.Element("uses-sdk")
     mr.insert(0,uses_sdk)
-uses_sdk.set(A+"minSdkVersion","24")
+uses_sdk.set(A+"minSdkVersion","29")
 uses_sdk.set(A+"targetSdkVersion","36")
 for child in list(mr):
     if child.tag=="uses-permission" and child.get(A+"name")=="android.permission.REQUEST_INSTALL_PACKAGES":
@@ -77,7 +87,7 @@ bridge_uses_sdk=bridge_root.find("uses-sdk")
 if bridge_uses_sdk is None:
     bridge_uses_sdk=ET.Element("uses-sdk")
     bridge_root.insert(0,bridge_uses_sdk)
-bridge_uses_sdk.set(A+"minSdkVersion","24")
+bridge_uses_sdk.set(A+"minSdkVersion","29")
 bridge_uses_sdk.set(A+"targetSdkVersion","36")
 for activity in bridge_root.iter("activity"):
     if activity.get(A+"exported","").lower()=="true":
