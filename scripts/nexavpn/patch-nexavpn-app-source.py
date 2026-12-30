@@ -65,6 +65,66 @@ def main() -> None:
     if not (project / "bridge-integration/build.gradle").is_file():
         raise SystemExit("Merged NexaVPN project is missing bridge-integration/build.gradle")
 
+    # Bridge's 2026 Compose BOM selects Compose 1.11.x / Material3 1.4.x.
+    # The pinned MLM app still fences Kotlin 2.1.0 and Lifecycle 2.7.0, which
+    # makes the merged debug test runtime impossible to resolve. Upgrade the
+    # compiler and the two atomic dependency groups together before Gradle runs.
+    root_gradle = project / "build.gradle"
+    app_gradle = project / "app/build.gradle"
+    replace_once(
+        root_gradle,
+        "ext.kotlin_version = '2.1.0'",
+        "ext.kotlin_version = '2.2.10'",
+        "Kotlin compiler alignment",
+    )
+    replace_once(
+        app_gradle,
+        'version { strictly("2.7.0") }',
+        'version { strictly("2.9.4") }',
+        "AndroidX Lifecycle constraint alignment",
+    )
+    replace_many(
+        app_gradle,
+        'version { strictly("2.1.0") }',
+        'version { strictly("2.2.10") }',
+        3,
+        "Kotlin standard-library constraint alignment",
+    )
+    replace_many(
+        app_gradle,
+        "androidx.lifecycle:lifecycle-viewmodel-ktx:2.7.0",
+        "androidx.lifecycle:lifecycle-viewmodel-ktx:2.9.4",
+        1,
+        "Lifecycle ViewModel dependency alignment",
+    )
+    replace_many(
+        app_gradle,
+        "androidx.lifecycle:lifecycle-livedata-ktx:2.7.0",
+        "androidx.lifecycle:lifecycle-livedata-ktx:2.9.4",
+        1,
+        "Lifecycle LiveData dependency alignment",
+    )
+    replace_many(
+        app_gradle,
+        "androidx.lifecycle:lifecycle-runtime-ktx:2.7.0",
+        "androidx.lifecycle:lifecycle-runtime-ktx:2.9.4",
+        1,
+        "Lifecycle Runtime dependency alignment",
+    )
+    replace_many(
+        app_gradle,
+        "androidx.lifecycle:lifecycle-runtime-compose:2.7.0",
+        "androidx.lifecycle:lifecycle-runtime-compose:2.9.4",
+        1,
+        "Lifecycle Compose dependency alignment",
+    )
+    replace_once(
+        app_gradle,
+        "// The standard library follows the compiler (Kotlin 2.1.0).",
+        "// The standard library follows the compiler (Kotlin 2.2.10).",
+        "Kotlin standard-library documentation",
+    )
+
     actual = subprocess.check_output(["git", "-C", str(kittoku), "rev-parse", "HEAD"], text=True).strip()
     if actual != EXPECTED_KITTOKU:
         raise SystemExit(f"Kittoku source pin mismatch: expected {EXPECTED_KITTOKU}, got {actual}")
