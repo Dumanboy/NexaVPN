@@ -31,25 +31,30 @@ cp "$BRIDGE_SOURCE/LICENSE" "$MODULE/legal/BRIDGE-GPL-3.0.txt"
 cp "$BRIDGE_SOURCE/ADDITIONAL-TERMS.md" "$MODULE/legal/BRIDGE-ADDITIONAL-TERMS.md"
 
 # Keep Bridge's standalone executables distinct from any same-named MLM native library.
-python3 - "$MODULE/src/main" "$MODULE/src/main/jniLibs" <<'PY'
-import pathlib, re, sys
-root, jni = map(pathlib.Path, sys.argv[1:])
+python3 - "$MODULE/src/main" "$MODULE/src/main/jniLibs" "$MODULE/src/test" <<'PY'
+import pathlib, sys, shutil
+root, jni, tests = map(pathlib.Path, sys.argv[1:])
 names = ('xray','aether','psiphon','free','hello','tor','lyrebird','fox','proton','lantern')
 for abi_dir in list(jni.iterdir()) if jni.exists() else []:
     if abi_dir.name not in ('arm64-v8a','armeabi-v7a'):
-        import shutil; shutil.rmtree(abi_dir)
+        shutil.rmtree(abi_dir)
         continue
     for name in names:
         src = abi_dir / f'lib{name}.so'
         if src.exists():
             src.rename(abi_dir / f'libnxb_{name}.so')
-for p in root.rglob('*'):
-    if p.is_file() and p.suffix.lower() in ('.kt','.java','.xml','.json','.txt','.properties'):
-        try: s = p.read_text(encoding='utf-8')
-        except UnicodeDecodeError: continue
-        for name in names:
-            s = s.replace(f'lib{name}.so', f'libnxb_{name}.so')
-        p.write_text(s, encoding='utf-8')
+# Keep test fixtures in sync with the renamed standalone native binaries.
+# Otherwise tests create libfox.so/libaether.so while production looks for libnxb_*.so.
+for source_root in (root, tests):
+    if not source_root.exists():
+        continue
+    for p in source_root.rglob('*'):
+        if p.is_file() and p.suffix.lower() in ('.kt','.java','.xml','.json','.txt','.properties'):
+            try: content = p.read_text(encoding='utf-8')
+            except UnicodeDecodeError: continue
+            for name in names:
+                content = content.replace(f'lib{name}.so', f'libnxb_{name}.so')
+            p.write_text(content, encoding='utf-8')
 PY
 
 cat > "$MODULE/build.gradle" <<'GRADLE'
