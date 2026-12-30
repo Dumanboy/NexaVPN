@@ -363,6 +363,21 @@ jobs:
         run: python3 scripts/nexavpn/patch-nexavpn-app-source.py build/NexaVPN kittoku-source
       - name: Exclude embedded Messenger from the Android APK
         run: python3 scripts/nexavpn/strip-mlm-messenger.py build/NexaVPN
+
+      - name: Add Android-runtime libbox JNI smoke test
+        run: python3 scripts/nexavpn/add-libbox-jni-smoke-test.py build/NexaVPN/bridge-integration
+      - name: Execute libbox JNI initialization on Android x86_64 runtime
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          disable-animations: true
+          script: |
+            set -euo pipefail
+            cd build/NexaVPN
+            ./gradlew --no-daemon --max-workers=1 :bridge-integration:connectedDebugAndroidTest
       - name: Apply Android security baseline
         run: |
           python3 scripts/security/prepare-android-security.py build/NexaVPN
