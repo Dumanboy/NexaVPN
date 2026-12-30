@@ -78,6 +78,11 @@ jobs:
           repository: m4hdisa/Bridge-Android
           ref: ff5f763169dd8e40029d47a37e4661fd29d884f4
           path: bridge-source
+      - uses: actions/checkout@v7
+        with:
+          repository: kittoku/Minimum-VPN-Client-for-SoftEther-VPN
+          ref: 289fa2d4afb6ff4de8e597a175b75affd8fb8889
+          path: kittoku-source
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
@@ -311,6 +316,8 @@ jobs:
           key: nexavpn-debug-signing-key-v1
       - name: Integrate MLM VPN and Bridge into one package
         run: bash scripts/integrate-nexavpn-sources.sh mlm-source bridge-source build/NexaVPN
+      - name: Patch current Compose APIs and restore pinned SoftEther MVC
+        run: python3 scripts/nexavpn/patch-nexavpn-app-source.py build/NexaVPN kittoku-source
       - name: Exclude embedded Messenger from the Android APK
         run: python3 scripts/nexavpn/strip-mlm-messenger.py build/NexaVPN
       - name: Apply Android security baseline
