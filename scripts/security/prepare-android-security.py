@@ -40,6 +40,8 @@ if (project.hasProperty('nexavpnReleaseSign')) {
 gradle.write_text(g)
 
 A="{http://schemas.android.com/apk/res/android}"
+ET.register_namespace("android","http://schemas.android.com/apk/res/android")
+ET.register_namespace("tools","http://schemas.android.com/tools")
 tree=ET.parse(manifest); mr=tree.getroot()
 for child in list(mr):
     if child.tag=="uses-permission" and child.get(A+"name")=="android.permission.REQUEST_INSTALL_PACKAGES":
