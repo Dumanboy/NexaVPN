@@ -368,11 +368,16 @@ jobs:
         run: python3 scripts/nexavpn/add-libbox-jni-smoke-test.py build/NexaVPN/bridge-integration
       - name: Execute libbox JNI initialization on Android x86_64 runtime
         uses: reactivecircus/android-emulator-runner@v2
+        env:
+          # GitHub-hosted Ubuntu runners may not expose KVM. The emulator
+          # otherwise exits immediately when launched with -accel off.
+          ANDROID_I_WANT_MY_TCG: "yes"
         with:
           api-level: 35
           target: google_apis
           arch: x86_64
           profile: pixel_2
+          emulator-boot-timeout: 1200
           disable-animations: true
           script: |
             set -euo pipefail
